@@ -1,5 +1,5 @@
-// 3D 뷰의 좌표. 거리와 평면 방위각은 우주 뷰, 레이더 뷰와 같고 연출 고도각만 더한다.
-// 지구 주변 평면은 x-z 평면이고 y가 높이다. 우주 뷰의 화면 아래쪽(sin 방위각 > 0)이 +z다.
+// 3D 뷰의 좌표. 거리와 평면 방위각은 레이더 뷰와 같고 연출 고도각만 더한다.
+// 지구 주변 평면은 x-z 평면이고 y가 높이다. 레이더 뷰의 화면 아래쪽(sin 방위각 > 0)이 +z다.
 // 근거: docs/decisions/radar-rendering.md
 import type { Asteroid } from "@/lib/neo";
 import { azimuthFor, distanceToRadius } from "@/lib/radar";
@@ -48,7 +48,7 @@ function pathPoint(asteroid: Asteroid, along: number): { position: Vec3; ld: num
 
 /**
  * 3D 뷰에서 소행성의 위치. `clockMs`가 null이면 타임랩스를 끈 기본 화면(근접 접근 거리)이고,
- * 시각이 있으면 우주 뷰, 레이더 뷰와 같은 통과 경로를 고도각만큼 기울인 평면 위에서 따른다.
+ * 시각이 있으면 레이더 뷰와 같은 통과 경로를 고도각만큼 기울인 평면 위에서 따른다.
  */
 export function place3d(asteroid: Asteroid, clockMs: number | null): Placement3d {
   const az = azimuthFor(asteroid.id);

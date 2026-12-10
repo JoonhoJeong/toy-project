@@ -156,14 +156,11 @@ describe("선택과 정보 패널", () => {
 });
 
 describe("표시 모드", () => {
-  it("우주 뷰가 기본이고, 레이더 뷰로 바꿔도 소행성 목록과 선택이 그대로 동작한다", async () => {
+  it("레이더 뷰가 기본이고, 우주 뷰 버튼은 없으며 소행성 목록과 선택이 그대로 동작한다", async () => {
     await renderLoaded();
     const group = screen.getByRole("group", { name: "표시 모드" });
-    expect(within(group).getByRole("button", { name: "우주 뷰" })).toHaveAttribute("aria-pressed", "true");
-
-    fireEvent.click(within(group).getByRole("button", { name: "레이더 뷰" }));
     expect(within(group).getByRole("button", { name: "레이더 뷰" })).toHaveAttribute("aria-pressed", "true");
-    expect(within(group).getByRole("button", { name: "우주 뷰" })).toHaveAttribute("aria-pressed", "false");
+    expect(within(group).queryByRole("button", { name: "우주 뷰" })).not.toBeInTheDocument();
     expect(screen.getByTestId("tracked-count")).toHaveTextContent("3");
 
     fireEvent.click(screen.getByRole("button", { name: /2026 BB/ }));

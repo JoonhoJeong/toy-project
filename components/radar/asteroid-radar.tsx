@@ -15,14 +15,13 @@ import { flybyAt, timelapseRange } from "@/lib/timelapse";
 import { AsteroidList } from "./asteroid-list";
 import { AsteroidPanel } from "./asteroid-panel";
 import { DATA_NOTICE, DATA_NOTICE_3D } from "./disclaimer";
-import { RadarCanvas, type Intercept, type RadarMode } from "./radar-canvas";
+import { RadarCanvas, type Intercept } from "./radar-canvas";
 import type { CameraState } from "./space-view-3d";
 import { RANGE_SECONDS, SPEEDS, TimelapseControls } from "./timelapse-controls";
 
-type ViewMode = RadarMode | "3d";
+type ViewMode = "radar" | "3d";
 
 const MODES: { value: ViewMode; label: string }[] = [
-  { value: "space", label: "우주 뷰" },
   { value: "radar", label: "레이더 뷰" },
   { value: "3d", label: "3D 뷰" },
 ];
@@ -74,7 +73,7 @@ export function AsteroidRadar() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [intercepted, setIntercepted] = useState<Set<string>>(new Set());
   const [intercept, setIntercept] = useState<Intercept | null>(null);
-  const [mode, setMode] = useState<ViewMode>("space");
+  const [mode, setMode] = useState<ViewMode>("radar");
   const camera = useRef<CameraState | null>(null);
   const [timelapse, setTimelapse] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -275,7 +274,7 @@ export function AsteroidRadar() {
                   reducedMotion={reducedMotion}
                   clockMs={clockMs}
                   camera={camera}
-                  onExit={() => setMode("space")}
+                  onExit={() => setMode("radar")}
                 />
               ) : (
                 <RadarCanvas
@@ -284,7 +283,6 @@ export function AsteroidRadar() {
                   onSelect={setSelectedId}
                   intercept={intercept}
                   reducedMotion={reducedMotion}
-                  mode={mode}
                   clockMs={clockMs}
                 />
               )}

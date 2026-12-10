@@ -64,7 +64,7 @@ function cameraAt(distance: number): CameraState {
   };
 }
 
-/** 3D 뷰의 처음 시점: 우주 뷰처럼 비스듬히(약 30°) 내려다보고, 200 LD 링이 화면에 꽉 차는 거리. */
+/** 3D 뷰의 처음 시점: 비스듬히(약 30°) 내려다보고, 200 LD 링이 화면에 꽉 차는 거리. */
 function startCamera(aspect: number): CameraState {
   const probe = new THREE.PerspectiveCamera(FOV, aspect, 0.05, SKY);
   const ring = Array.from({ length: 64 }, (_, i) => {
@@ -134,7 +134,7 @@ function glowSprite(texture: THREE.Texture, size: number, opacity = 1) {
   return sprite;
 }
 
-/** 지구 표면(바다, 대륙, 구름)과 밤 쪽 도시 불빛. 우주 뷰의 절차적 지구와 같은 색을 쓴다. */
+/** 지구 표면(바다, 대륙, 구름)과 밤 쪽 도시 불빛. */
 function earthTextures() {
   const W = 1024;
   const H = 512;
@@ -718,11 +718,11 @@ export default function SpaceView3d(props: Props) {
           <AlertTriangleIcon />
           <AlertTitle>이 브라우저에서는 3D 뷰를 쓸 수 없습니다</AlertTitle>
           <AlertDescription>
-            WebGL을 지원하지 않거나 3D 장면을 만들지 못했습니다. 우주 뷰나 레이더 뷰에서 같은 소행성을 볼 수 있습니다.
+            WebGL을 지원하지 않거나 3D 장면을 만들지 못했습니다. 레이더 뷰에서 같은 소행성을 볼 수 있습니다.
           </AlertDescription>
           <AlertAction>
             <Button variant="outline" size="sm" onClick={onExit}>
-              우주 뷰로 보기
+              레이더 뷰로 보기
             </Button>
           </AlertAction>
         </Alert>

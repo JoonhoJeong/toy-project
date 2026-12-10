@@ -3,9 +3,6 @@
 
 export const RING_LDS = [1, 10, 50, 200];
 
-/** 우주 뷰에서 원판을 기울이는 비율(세로 압축). */
-export const DISC_TILT = 0.5;
-
 const LOG_OFFSET = 1.3;
 const LOG_SPAN = Math.log10(200) + LOG_OFFSET;
 const MIN_RADIUS = 0.1;

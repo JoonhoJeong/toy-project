@@ -1,4 +1,4 @@
-// 요격 연출의 단계별 시각(ms). 우주 뷰, 레이더 뷰, 3D 뷰가 같은 순서와 길이를 쓴다.
+// 요격 연출의 단계별 시각(ms). 레이더 뷰와 3D 뷰가 같은 순서와 길이를 쓴다.
 export const CHARGE_MS = 900;
 export const HIT_MS = 1300;
 export const BEAM_MS = 1900;

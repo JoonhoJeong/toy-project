@@ -25,7 +25,7 @@ const asteroid = (over: Partial<Asteroid> = {}): Asteroid => ({
 });
 
 const length = ([x, y, z]: Vec3) => Math.hypot(x, y, z);
-/** 지구 주변 평면(x-z)에서 본 방위각. 우주 뷰의 화면 아래쪽(sin > 0)이 +z다. */
+/** 지구 주변 평면(x-z)에서 본 방위각. 레이더 뷰의 화면 아래쪽(sin > 0)이 +z다. */
 const planarAzimuth = ([x, , z]: Vec3) => Math.atan2(z, x);
 const sameAngle = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 const ids = Array.from({ length: 300 }, (_, i) => `${3000000 + i * 7919}`);
@@ -49,7 +49,7 @@ describe("연출 고도각", () => {
 });
 
 describe("3D 배치: 타임랩스를 끈 기본 화면", () => {
-  it("지구까지 로그 반지름과 평면 방위각이 우주 뷰, 레이더 뷰와 같다", () => {
+  it("지구까지 로그 반지름과 평면 방위각이 레이더 뷰와 같다", () => {
     for (const id of ids.slice(0, 40)) {
       const a = asteroid({ id, missLd: 7.5, approachAt: null });
       const p = place3d(a, null);
@@ -67,7 +67,7 @@ describe("3D 배치: 타임랩스를 끈 기본 화면", () => {
 });
 
 describe("3D 배치: 타임랩스 통과 경로", () => {
-  it("지구까지 거리는 우주 뷰, 레이더 뷰의 통과 경로와 같다(3-4-5)", () => {
+  it("지구까지 거리는 레이더 뷰의 통과 경로와 같다(3-4-5)", () => {
     const a = asteroid();
     for (const dt of [-SECONDS_FOR_4_LD, SECONDS_FOR_4_LD]) {
       const at = APPROACH_MS + dt * 1000;

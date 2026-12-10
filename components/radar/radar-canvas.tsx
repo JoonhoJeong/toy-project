@@ -6,7 +6,6 @@ import { moonAzimuth, moonAzimuthAt } from "@/lib/bodies";
 import type { Asteroid } from "@/lib/neo";
 import {
   azimuthFor,
-  DISC_TILT,
   distanceToRadius,
   hitTest,
   projectToDisc,
@@ -20,10 +19,8 @@ import { flybyAt } from "@/lib/timelapse";
 
 import { BEAM_MS, CHARGE_MS, DEBRIS_MS, HIT_MS, REDUCED_HIDE_MS } from "./intercept-timing";
 import { rng } from "./rng";
-import { drawSolarBackdrop } from "./solar-backdrop";
 
 export type Intercept = { id: string; startedAt: number; duration: number };
-export type RadarMode = "space" | "radar";
 
 type Props = {
   asteroids: Asteroid[];
@@ -31,31 +28,16 @@ type Props = {
   onSelect: (id: string | null) => void;
   intercept: Intercept | null;
   reducedMotion: boolean;
-  mode: RadarMode;
   /** 타임랩스가 가리키는 UTC 시각(epoch ms). null이면 모든 소행성이 근접 접근 거리에 놓인다. */
   clockMs: number | null;
 };
 
-const TILT = DISC_TILT;
 const SWEEP_MS = 6300;
 const MONO = "ui-monospace, Menlo, monospace";
 const GREEN = "94,234,212";
 const RED = "244,114,182";
 
-type Star = { x: number; y: number; r: number; phase: number; speed: number; twinkle: boolean };
-type Placed = Hittable & { asteroid: Asteroid; depth: number; heading: [number, number]; trail: number; ld: number };
-
-function makeStars(): Star[] {
-  const r = rng(7);
-  return Array.from({ length: 170 }, (_, i) => ({
-    x: r(),
-    y: r(),
-    r: 0.4 + r() * 1.1,
-    phase: r() * Math.PI * 2,
-    speed: 0.0008 + r() * 0.0025,
-    twinkle: i % 3 === 0,
-  }));
-}
+type Placed = Hittable & { asteroid: Asteroid; heading: [number, number]; trail: number; ld: number };
 
 function offscreen(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] | null {
   const c = document.createElement("canvas");
@@ -65,143 +47,7 @@ function offscreen(w: number, h: number): [HTMLCanvasElement, CanvasRenderingCon
   return ctx ? [c, ctx] : null;
 }
 
-function renderBackground(w: number, h: number, dpr: number, stars: Star[]) {
-  const made = offscreen(w * dpr, h * dpr);
-  if (!made) return null;
-  const [canvas, ctx] = made;
-  ctx.scale(dpr, dpr);
-
-  const base = ctx.createLinearGradient(0, 0, w, h);
-  base.addColorStop(0, "#060916");
-  base.addColorStop(1, "#0d1030");
-  ctx.fillStyle = base;
-  ctx.fillRect(0, 0, w, h);
-
-  // 은하수 띠
-  ctx.save();
-  ctx.translate(w * 0.55, h * 0.5);
-  ctx.rotate(-0.55);
-  const band = ctx.createLinearGradient(0, -h * 0.3, 0, h * 0.3);
-  band.addColorStop(0, "rgba(160,150,230,0)");
-  band.addColorStop(0.5, "rgba(170,160,235,0.16)");
-  band.addColorStop(1, "rgba(160,150,230,0)");
-  ctx.fillStyle = band;
-  ctx.fillRect(-w, -h * 0.3, w * 2, h * 0.6);
-  const dust = rng(11);
-  for (let i = 0; i < 450; i++) {
-    const gx = (dust() - 0.5) * w * 1.6;
-    const gy = (dust() + dust() - 1) * h * 0.22;
-    ctx.fillStyle = `rgba(210,205,255,${0.05 + dust() * 0.14})`;
-    ctx.fillRect(gx, gy, 1.2, 1.2);
-  }
-  ctx.restore();
-
-  // 성운
-  const nebulae: [number, number, number, string][] = [
-    [0.78, 0.25, 0.3, "rgba(140,100,240,0.2)"],
-    [0.2, 0.8, 0.28, "rgba(40,200,190,0.16)"],
-    [0.55, 0.9, 0.22, "rgba(220,80,190,0.13)"],
-  ];
-  for (const [nx, ny, nr, color] of nebulae) {
-    const g = ctx.createRadialGradient(nx * w, ny * h, 0, nx * w, ny * h, nr * w);
-    g.addColorStop(0, color);
-    g.addColorStop(1, "rgba(0,0,0,0)");
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, w, h);
-  }
-
-  for (const s of stars) {
-    if (s.twinkle) continue;
-    ctx.fillStyle = "rgba(235,240,255,0.75)";
-    ctx.beginPath();
-    ctx.arc(s.x * w, s.y * h, s.r, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // 좌상단 태양 글레어(태양 구체 위치와 같다)
-  const glare = ctx.createRadialGradient(w * 0.07, h * 0.11, 0, w * 0.07, h * 0.11, w * 0.42);
-  glare.addColorStop(0, "rgba(255,244,210,0.4)");
-  glare.addColorStop(0.15, "rgba(255,220,150,0.18)");
-  glare.addColorStop(1, "rgba(255,200,120,0)");
-  ctx.fillStyle = glare;
-  ctx.fillRect(0, 0, w, h);
-
-  drawSolarBackdrop(ctx, w, h);
-  return canvas;
-}
-
-function renderEarth(radius: number, dpr: number) {
-  const size = radius * 2 * dpr;
-  const made = offscreen(size, size);
-  if (!made) return null;
-  const [canvas, ctx] = made;
-  ctx.scale(dpr, dpr);
-  ctx.translate(radius, radius);
-  ctx.beginPath();
-  ctx.arc(0, 0, radius, 0, Math.PI * 2);
-  ctx.clip();
-
-  const ocean = ctx.createRadialGradient(-radius * 0.35, -radius * 0.4, radius * 0.1, 0, 0, radius);
-  ocean.addColorStop(0, "#5fb4ff");
-  ocean.addColorStop(0.5, "#1f66c0");
-  ocean.addColorStop(1, "#08245c");
-  ctx.fillStyle = ocean;
-  ctx.fillRect(-radius, -radius, radius * 2, radius * 2);
-
-  const r = rng(42);
-  for (let i = 0; i < 9; i++) {
-    const cx = (r() - 0.5) * radius * 1.5;
-    const cy = (r() - 0.5) * radius * 1.5;
-    const base = radius * (0.18 + r() * 0.22);
-    ctx.beginPath();
-    for (let k = 0; k <= 12; k++) {
-      const a = (k / 12) * Math.PI * 2;
-      const rr = base * (0.6 + r() * 0.7);
-      ctx.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr * 0.75);
-    }
-    ctx.closePath();
-    ctx.fillStyle = i % 3 === 0 ? "#b49a5a" : "#3d8a4a";
-    ctx.globalAlpha = 0.9;
-    ctx.fill();
-  }
-  ctx.globalAlpha = 1;
-
-  for (let i = 0; i < 14; i++) {
-    const cx = (r() - 0.5) * radius * 2;
-    const cy = (r() - 0.5) * radius * 2;
-    const cr = radius * (0.12 + r() * 0.18);
-    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, cr);
-    g.addColorStop(0, "rgba(255,255,255,0.6)");
-    g.addColorStop(1, "rgba(255,255,255,0)");
-    ctx.fillStyle = g;
-    ctx.fillRect(cx - cr, cy - cr, cr * 2, cr * 2);
-  }
-
-  // 밤 쪽(태양 반대편)을 어둡게
-  const night = ctx.createLinearGradient(-radius * 0.5, -radius * 0.6, radius * 0.7, radius * 0.7);
-  night.addColorStop(0, "rgba(0,0,12,0)");
-  night.addColorStop(0.5, "rgba(0,0,12,0.15)");
-  night.addColorStop(1, "rgba(0,0,12,0.82)");
-  ctx.fillStyle = night;
-  ctx.fillRect(-radius, -radius, radius * 2, radius * 2);
-
-  // 도시 불빛
-  const lights = rng(99);
-  ctx.globalCompositeOperation = "lighter";
-  for (let i = 0; i < 70; i++) {
-    const a = lights() * Math.PI * 2;
-    const d = Math.sqrt(lights()) * radius * 0.92;
-    const x = Math.cos(a) * d;
-    const y = Math.sin(a) * d;
-    if (x + y < radius * 0.25) continue;
-    ctx.fillStyle = `rgba(255,205,120,${0.4 + lights() * 0.5})`;
-    ctx.fillRect(x, y, 1.3, 1.3);
-  }
-  ctx.globalCompositeOperation = "source-over";
-  return canvas;
-}
-
-/** 전술 레이더 모드의 정적 바탕: 격자, 거리 링, 십자선, 방위 눈금. */
+/** 레이더 뷰의 정적 바탕: 격자, 거리 링, 십자선, 방위 눈금. */
 function renderRadarBackground(w: number, h: number, dpr: number, radius: number) {
   const made = offscreen(w * dpr, h * dpr);
   if (!made) return null;
@@ -268,31 +114,19 @@ function renderRadarBackground(w: number, h: number, dpr: number, radius: number
   return canvas;
 }
 
-function sphere(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, light: string, dark: string) {
-  const g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.35, r * 0.1, x, y, r);
-  g.addColorStop(0, light);
-  g.addColorStop(1, dark);
-  ctx.fillStyle = g;
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.fill();
-}
-
-export function RadarCanvas({ asteroids, selectedId, onSelect, intercept, reducedMotion, mode, clockMs }: Props) {
+export function RadarCanvas({ asteroids, selectedId, onSelect, intercept, reducedMotion, clockMs }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const propsRef = useRef({ asteroids, selectedId, intercept, reducedMotion, mode, clockMs });
+  const propsRef = useRef({ asteroids, selectedId, intercept, reducedMotion, clockMs });
   const placedRef = useRef<Placed[]>([]);
   const hoverRef = useRef<string | null>(null);
   const sizeRef = useRef({ w: 0, h: 0, dpr: 1 });
   const bgRef = useRef<{ key: string; canvas: HTMLCanvasElement | null }>({ key: "", canvas: null });
-  const earthRef = useRef<{ key: string; canvas: HTMLCanvasElement | null }>({ key: "", canvas: null });
-  const starsRef = useRef<Star[]>(makeStars());
   const frameRef = useRef<number | null>(null);
   const drawRef = useRef<(t: number) => void>(() => {});
 
   useEffect(() => {
-    propsRef.current = { asteroids, selectedId, intercept, reducedMotion, mode, clockMs };
+    propsRef.current = { asteroids, selectedId, intercept, reducedMotion, clockMs };
   });
 
   const draw = useCallback((now: number) => {
@@ -300,28 +134,21 @@ export function RadarCanvas({ asteroids, selectedId, onSelect, intercept, reduce
     const ctx = canvas?.getContext("2d");
     const { w, h, dpr } = sizeRef.current;
     if (!canvas || !ctx || w === 0) return;
-    const { asteroids, selectedId, intercept, reducedMotion, mode, clockMs } = propsRef.current;
+    const { asteroids, selectedId, intercept, reducedMotion, clockMs } = propsRef.current;
     const motion = !reducedMotion;
-    const tactical = mode === "radar";
-    const tilt = tactical ? 1 : TILT;
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const radius = tactical
-      ? Math.min(w / 2, h / 2) * 0.88
-      : Math.min((w / 2) * 0.93, ((h / 2) * 0.93) / TILT);
-    const view: DiscView = { cx: w / 2, cy: h / 2, radius, tilt };
+    const radius = Math.min(w / 2, h / 2) * 0.88;
+    const view: DiscView = { cx: w / 2, cy: h / 2, radius, tilt: 1 };
 
-    const bgKey = `${mode}:${w}x${h}@${dpr}`;
+    const bgKey = `${w}x${h}@${dpr}`;
     if (bgRef.current.key !== bgKey) {
-      bgRef.current = {
-        key: bgKey,
-        canvas: tactical ? renderRadarBackground(w, h, dpr, radius) : renderBackground(w, h, dpr, starsRef.current),
-      };
+      bgRef.current = { key: bgKey, canvas: renderRadarBackground(w, h, dpr, radius) };
     }
     if (bgRef.current.canvas) ctx.drawImage(bgRef.current.canvas, 0, 0, w, h);
     else ctx.clearRect(0, 0, w, h);
 
-    // 소행성 배치(두 모드 공통)
+    // 소행성 배치
     const hiddenAfter = intercept ? (reducedMotion ? REDUCED_HIDE_MS : BEAM_MS) : Infinity;
     const elapsed = intercept ? now - intercept.startedAt : 0;
     const placed: Placed[] = asteroids.map((a) => {
@@ -335,14 +162,12 @@ export function RadarCanvas({ asteroids, selectedId, onSelect, intercept, reduce
       const trail = trailLength(a.velocityKps) * (radius / 300);
       const drift =
         motion && !flyby ? Math.sin(now * 0.0002 * (0.5 + a.velocityKps / 20) + az) * trail * 0.12 : 0;
-      const depth = tactical ? 1 : base.depth;
       return {
         id: a.id,
         asteroid: a,
         x: base.x + heading[0] * drift,
-        y: base.y + heading[1] * drift * tilt,
-        depth,
-        size: (tactical ? Math.min(sizeFor(a.diameterMaxM), 9) : sizeFor(a.diameterMaxM)) * depth,
+        y: base.y + heading[1] * drift,
+        size: Math.min(sizeFor(a.diameterMaxM), 9),
         heading,
         trail,
         ld,
@@ -351,171 +176,7 @@ export function RadarCanvas({ asteroids, selectedId, onSelect, intercept, reduce
     placedRef.current = placed;
     const visible = placed.filter((p) => !(intercept && p.id === intercept.id && elapsed >= hiddenAfter));
 
-    if (tactical) {
-      drawTactical(ctx, view, visible, { now, motion, selectedId, hover: hoverRef.current, w, h, clockMs });
-      if (intercept) {
-        const target = placed.find((p) => p.id === intercept.id);
-        if (target) drawIntercept(ctx, view, target, elapsed, reducedMotion);
-      }
-      return;
-    }
-
-    if (motion) {
-      for (const s of starsRef.current) {
-        if (!s.twinkle) continue;
-        ctx.fillStyle = `rgba(240,245,255,${0.25 + 0.7 * (0.5 + 0.5 * Math.sin(now * s.speed + s.phase))})`;
-        ctx.beginPath();
-        ctx.arc(s.x * w, s.y * h, s.r, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    } else {
-      ctx.fillStyle = "rgba(240,245,255,0.7)";
-      for (const s of starsRef.current) {
-        if (s.twinkle) ctx.fillRect(s.x * w, s.y * h, s.r * 1.6, s.r * 1.6);
-      }
-    }
-
-    // 거리 링과 표기
-    ctx.save();
-    ctx.setLineDash([3, 7]);
-    ctx.lineWidth = 1;
-    ctx.strokeStyle = "rgba(160,190,255,0.28)";
-    ctx.fillStyle = "rgba(190,210,255,0.7)";
-    ctx.font = "11px ui-monospace, Menlo, monospace";
-    ctx.textBaseline = "middle";
-    for (const ld of RING_LDS) {
-      const n = distanceToRadius(ld);
-      ctx.beginPath();
-      ctx.ellipse(view.cx, view.cy, n * radius, n * radius * TILT, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      const p = projectToDisc(n, 0.42, view);
-      ctx.setLineDash([]);
-      ctx.textAlign = "right";
-      ctx.fillText(`${ld} LD`, p.x - 5, p.y + 2);
-      ctx.textAlign = "left";
-      ctx.setLineDash([3, 7]);
-    }
-    ctx.restore();
-
-    // 지구
-    const earthR = Math.max(14, radius * 0.075);
-    const glow = ctx.createRadialGradient(view.cx, view.cy, earthR * 0.9, view.cx, view.cy, earthR * 1.55);
-    glow.addColorStop(0, "rgba(110,175,255,0.55)");
-    glow.addColorStop(1, "rgba(110,175,255,0)");
-    ctx.fillStyle = glow;
-    ctx.beginPath();
-    ctx.arc(view.cx, view.cy, earthR * 1.55, 0, Math.PI * 2);
-    ctx.fill();
-    const earthKey = `${Math.round(earthR)}@${dpr}`;
-    if (earthRef.current.key !== earthKey) earthRef.current = { key: earthKey, canvas: renderEarth(earthR, dpr) };
-    if (earthRef.current.canvas) ctx.drawImage(earthRef.current.canvas, view.cx - earthR, view.cy - earthR, earthR * 2, earthR * 2);
-    else sphere(ctx, view.cx, view.cy, earthR, "#5fb4ff", "#08245c");
-
-    // 달: 1 LD 링 위를 천천히 도는 연출(실제 달 위치 아님)
-    const moon = projectToDisc(distanceToRadius(1), clockMs === null ? moonAzimuth(now, motion) : moonAzimuthAt(clockMs), view);
-    sphere(ctx, moon.x, moon.y, 7 * moon.depth, "#e6e6ea", "#5d5d68");
-    ctx.font = "10px ui-sans-serif, system-ui, sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "top";
-    ctx.fillStyle = "rgba(210,220,240,0.75)";
-    ctx.fillText("달", moon.x, moon.y + 7 * moon.depth + 3);
-    ctx.textAlign = "left";
-
-    // 궤적
-    for (const p of visible) {
-      const [hx, hy] = p.heading;
-      const tail = { x: p.x - hx * p.trail, y: p.y - hy * p.trail * TILT };
-      const head = { x: p.x + hx * p.trail * 0.8, y: p.y + hy * p.trail * 0.8 * TILT };
-      const color = p.asteroid.hazardous ? "255,120,110" : "160,200,255";
-      const g = ctx.createLinearGradient(tail.x, tail.y, p.x, p.y);
-      g.addColorStop(0, `rgba(${color},0)`);
-      g.addColorStop(1, `rgba(${color},0.75)`);
-      ctx.strokeStyle = g;
-      ctx.lineWidth = 1.5;
-      ctx.setLineDash([]);
-      ctx.beginPath();
-      ctx.moveTo(tail.x, tail.y);
-      ctx.lineTo(p.x, p.y);
-      ctx.stroke();
-      ctx.strokeStyle = `rgba(${color},0.5)`;
-      ctx.setLineDash([2, 5]);
-      ctx.beginPath();
-      ctx.moveTo(p.x, p.y);
-      ctx.lineTo(head.x, head.y);
-      ctx.stroke();
-      ctx.setLineDash([]);
-    }
-
-    // 소행성 본체(먼 쪽부터)
-    for (const p of [...visible].sort((a, b) => a.y - b.y)) {
-      const a = p.asteroid;
-      const seed = azimuthFor(`${a.id}:shape`);
-      const spin = motion ? now * 0.0004 * (0.5 + (seed % 1)) : 0;
-      const light = Math.max(22, Math.min(62, 18 + 40 * (p.depth - 0.7) / 0.6 + 14));
-      ctx.fillStyle = a.hazardous ? `hsl(14 32% ${light}%)` : `hsl(34 9% ${light}%)`;
-      ctx.strokeStyle = a.hazardous ? `hsl(10 40% ${light + 16}%)` : `hsl(40 10% ${light + 16}%)`;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      const verts = 9;
-      for (let i = 0; i < verts; i++) {
-        const jitter = 0.72 + 0.5 * (azimuthFor(`${a.id}:v${i}`) / (Math.PI * 2));
-        const ang = (i / verts) * Math.PI * 2 + spin + seed;
-        const rr = p.size * jitter;
-        ctx.lineTo(p.x + Math.cos(ang) * rr, p.y + Math.sin(ang) * rr);
-      }
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      if (a.hazardous) {
-        const pulse = motion ? 0.5 + 0.5 * Math.sin(now * 0.004) : 0.6;
-        ctx.strokeStyle = `rgba(255,70,60,${0.35 + 0.5 * pulse})`;
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.size * (1.7 + 0.5 * pulse), 0, Math.PI * 2);
-        ctx.stroke();
-      }
-
-      // 라벨: 지구 쪽으로 붙인다
-      const dx = view.cx - p.x;
-      const dy = view.cy - p.y;
-      const len = Math.hypot(dx, dy) || 1;
-      const ux = dx / len;
-      const uy = dy / len;
-      const off = p.size + 10;
-      const lx = p.x + ux * off;
-      const ly = p.y + uy * off;
-      ctx.font = "11px ui-sans-serif, system-ui, sans-serif";
-      ctx.textAlign = ux > 0.35 ? "left" : ux < -0.35 ? "right" : "center";
-      ctx.textBaseline = uy > 0.35 ? "top" : uy < -0.35 ? "bottom" : "middle";
-      ctx.shadowColor = "rgba(0,0,10,0.9)";
-      ctx.shadowBlur = 4;
-      ctx.fillStyle = a.hazardous ? "rgba(255,190,180,0.95)" : "rgba(220,232,255,0.92)";
-      ctx.fillText(a.name, lx, ly - (uy > 0.35 ? 0 : 0));
-      ctx.fillStyle = "rgba(170,190,230,0.85)";
-      ctx.fillText(`${p.ld.toFixed(1)} LD`, lx, ly + (uy < -0.35 ? -13 : 13));
-      ctx.shadowBlur = 0;
-      ctx.textAlign = "left";
-    }
-
-    // 락온 브래킷
-    for (const id of new Set([selectedId, hoverRef.current])) {
-      const p = visible.find((v) => v.id === id);
-      if (!p) continue;
-      const r = p.size + 9 + (motion ? 1.5 * Math.sin(now * 0.006) : 0);
-      const c = 5;
-      ctx.strokeStyle = "rgba(125,211,252,0.95)";
-      ctx.lineWidth = 1.6;
-      for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-        ctx.beginPath();
-        ctx.moveTo(p.x + sx * r, p.y + sy * (r - c));
-        ctx.lineTo(p.x + sx * r, p.y + sy * r);
-        ctx.lineTo(p.x + sx * (r - c), p.y + sy * r);
-        ctx.stroke();
-      }
-    }
-
-    // 요격 연출
+    drawTactical(ctx, view, visible, { now, motion, selectedId, hover: hoverRef.current, w, h, clockMs });
     if (intercept) {
       const target = placed.find((p) => p.id === intercept.id);
       if (target) drawIntercept(ctx, view, target, elapsed, reducedMotion);
@@ -568,7 +229,7 @@ export function RadarCanvas({ asteroids, selectedId, onSelect, intercept, reduce
       requestDraw();
     }
     return () => cancelAnimationFrame(raf);
-  }, [reducedMotion, intercept, asteroids, selectedId, mode, requestDraw]);
+  }, [reducedMotion, intercept, asteroids, selectedId, requestDraw]);
 
   // 모션 감소 상태에서는 루프가 돌지 않으므로, 타임랩스 시각이 바뀔 때마다 한 번 다시 그린다.
   useEffect(() => {
@@ -590,7 +251,7 @@ export function RadarCanvas({ asteroids, selectedId, onSelect, intercept, reduce
   return (
     <div
       ref={wrapRef}
-      className={`relative aspect-square w-full overflow-hidden rounded-2xl ring-1 ring-white/10 shadow-[0_0_40px_-10px_oklch(0.75_0.13_180/0.35)] sm:aspect-[16/11] ${mode === "radar" ? "bg-[#050c14]" : "bg-[#060916]"}`}
+      className="relative aspect-square w-full overflow-hidden rounded-2xl ring-1 ring-white/10 shadow-[0_0_40px_-10px_oklch(0.75_0.13_180/0.35)] sm:aspect-[16/11] bg-[#050c14]"
     >
       <canvas
         ref={canvasRef}
@@ -629,7 +290,7 @@ type TacticalState = {
   clockMs: number | null;
 };
 
-/** 전술 레이더 모드의 움직이는 층: 스윕, 지구 와이어프레임, 블립, 라벨, 모서리 표기. */
+/** 레이더 뷰의 움직이는 층: 스윕, 지구 와이어프레임, 블립, 라벨, 모서리 표기. */
 function drawTactical(
   ctx: CanvasRenderingContext2D,
   view: DiscView,
