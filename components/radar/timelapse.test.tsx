@@ -243,15 +243,15 @@ describe("재생과 시각 이동", () => {
 });
 
 describe("타임랩스와 표시 모드", () => {
-  it("우주 뷰와 레이더 뷰를 오가도 시각과 재생 상태가 유지된다", async () => {
+  it("레이더 뷰와 3D 뷰를 오가도 시각과 재생 상태가 유지된다", async () => {
     await renderLoaded();
     fireEvent.click(toggle());
     seekTo(onRefDay(9, 30));
 
     const group = screen.getByRole("group", { name: "표시 모드" });
-    fireEvent.click(within(group).getByRole("button", { name: "레이더 뷰" }));
+    fireEvent.click(within(group).getByRole("button", { name: "3D 뷰" }));
     expect(clock()).toHaveTextContent("12-10 09:30 UTC");
-    fireEvent.click(within(group).getByRole("button", { name: "우주 뷰" }));
+    fireEvent.click(within(group).getByRole("button", { name: "레이더 뷰" }));
     expect(clock()).toHaveTextContent("12-10 09:30 UTC");
     expect(toggle()).toHaveAttribute("aria-pressed", "true");
   });

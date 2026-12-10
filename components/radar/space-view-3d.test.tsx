@@ -50,11 +50,11 @@ const modeButton = (name: string) =>
   within(screen.getByRole("group", { name: "표시 모드" })).getByRole("button", { name });
 
 describe("표시 모드", () => {
-  it("우주 뷰, 레이더 뷰, 3D 뷰 세 가지가 있고 처음에는 우주 뷰가 선택돼 있다", async () => {
+  it("레이더 뷰, 3D 뷰 두 가지가 있고 처음에는 레이더 뷰가 선택돼 있다", async () => {
     await renderLoaded();
     const buttons = within(screen.getByRole("group", { name: "표시 모드" })).getAllByRole("button");
-    expect(buttons.map((b) => b.textContent)).toEqual(["우주 뷰", "레이더 뷰", "3D 뷰"]);
-    expect(modeButton("우주 뷰")).toHaveAttribute("aria-pressed", "true");
+    expect(buttons.map((b) => b.textContent)).toEqual(["레이더 뷰", "3D 뷰"]);
+    expect(modeButton("레이더 뷰")).toHaveAttribute("aria-pressed", "true");
     expect(modeButton("3D 뷰")).toHaveAttribute("aria-pressed", "false");
   });
 
@@ -81,8 +81,8 @@ describe("WebGL을 쓸 수 없는 브라우저", () => {
     const panel = screen.getByRole("region", { name: "소행성 정보" });
     expect(within(panel).getByText("2026 BB")).toBeInTheDocument();
 
-    fireEvent.click(within(alert).getByRole("button", { name: "우주 뷰로 보기" }));
-    expect(modeButton("우주 뷰")).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(within(alert).getByRole("button", { name: "레이더 뷰로 보기" }));
+    expect(modeButton("레이더 뷰")).toHaveAttribute("aria-pressed", "true");
     expect(screen.queryByText("이 브라우저에서는 3D 뷰를 쓸 수 없습니다")).not.toBeInTheDocument();
     expect(screen.getByRole("img", { name: /소행성 레이더/ })).toBeInTheDocument();
     // 모드를 바꿔도 선택은 유지된다.
