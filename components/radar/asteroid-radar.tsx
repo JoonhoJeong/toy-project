@@ -1,0 +1,206 @@
+"use client";
+
+import { AlertTriangleIcon, RefreshCwIcon, RotateCcwIcon, TelescopeIcon } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+
+import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { Skeleton } from "@/components/ui/skeleton";
+import type { NeoFeed } from "@/lib/neo";
+
+import { AsteroidList } from "./asteroid-list";
+import { AsteroidPanel } from "./asteroid-panel";
+import { DATA_NOTICE } from "./disclaimer";
+import { RadarCanvas, type Intercept } from "./radar-canvas";
+
+const FULL_MS = 1500;
+const REDUCED_MS = 400;
+
+type LoadError = "rate_limited" | "upstream_error";
+
+function subscribeMotion(callback: () => void) {
+  const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+  mq.addEventListener("change", callback);
+  return () => mq.removeEventListener("change", callback);
+}
+
+function useReducedMotion() {
+  return useSyncExternalStore(
+    subscribeMotion,
+    () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+    () => false,
+  );
+}
+
+export function AsteroidRadar() {
+  const [feed, setFeed] = useState<NeoFeed | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<LoadError | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [intercepted, setIntercepted] = useState<Set<string>>(new Set());
+  const [intercept, setIntercept] = useState<Intercept | null>(null);
+  const reducedMotion = useReducedMotion();
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const load = useCallback(async (initial: boolean) => {
+    if (initial) setLoading(true);
+    try {
+      const response = await fetch("/api/neo");
+      if (response.status === 429) throw new Error("rate_limited");
+      if (!response.ok) throw new Error("upstream_error");
+      setFeed((await response.json()) as NeoFeed);
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error && e.message === "rate_limited" ? "rate_limited" : "upstream_error");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 마운트 시 한 번 NASA 피드를 불러온다.
+    void load(true);
+  }, [load]);
+
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
+
+  const fire = (id: string) => {
+    if (intercept) return;
+    const duration = reducedMotion ? REDUCED_MS : FULL_MS;
+    setIntercept({ id, startedAt: performance.now(), duration });
+    timer.current = setTimeout(() => {
+      setIntercepted((prev) => new Set(prev).add(id));
+      setIntercept(null);
+    }, duration);
+  };
+
+  const reset = () => {
+    if (timer.current) clearTimeout(timer.current);
+    setIntercept(null);
+    setIntercepted(new Set());
+  };
+
+  const all = feed?.asteroids ?? [];
+  const remaining = all.filter((a) => !intercepted.has(a.id));
+  const hazardCount = remaining.filter((a) => a.hazardous).length;
+  const selected = all.find((a) => a.id === selectedId) ?? null;
+  const showStale = feed !== null && (feed.stale || error !== null);
+
+  return (
+    <section className="flex flex-col gap-4" aria-label="소행성 레이더">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-col gap-1">
+          <dl className="flex gap-6 text-sm">
+            <div>
+              <dt className="text-muted-foreground">추적 중</dt>
+              <dd data-testid="tracked-count" className="text-2xl font-semibold tabular-nums">
+                {feed ? remaining.length : "–"}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-muted-foreground">위험 천체</dt>
+              <dd data-testid="hazard-count" className="text-2xl font-semibold tabular-nums">
+                {feed ? hazardCount : "–"}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-muted-foreground">기준일 (UTC)</dt>
+              <dd className="text-2xl font-semibold tabular-nums">{feed ? feed.date : "–"}</dd>
+            </div>
+          </dl>
+          <p className="text-xs text-muted-foreground">{DATA_NOTICE}</p>
+        </div>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={() => void load(false)} disabled={loading || !feed}>
+            <RefreshCwIcon data-icon="inline-start" />
+            새로고침
+          </Button>
+          <Button variant="outline" onClick={reset} disabled={intercepted.size === 0 && intercept === null}>
+            <RotateCcwIcon data-icon="inline-start" />
+            초기화
+          </Button>
+        </div>
+      </div>
+
+      {showStale && (
+        <Alert role="alert">
+          <AlertTriangleIcon />
+          <AlertTitle>이전 데이터를 보여주고 있습니다</AlertTitle>
+          <AlertDescription>
+            NASA에서 최신 값을 가져오지 못해 직전에 받은 응답을 표시합니다.
+            {error === "rate_limited" && " (호출 한도에 도달했습니다.)"}
+          </AlertDescription>
+        </Alert>
+      )}
+
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <Card className="h-fit p-2">
+          <CardContent className="p-0">
+            {loading && !feed ? (
+              <div role="status" className="relative">
+                <Skeleton className="aspect-square w-full sm:aspect-[16/11]" />
+                <p className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">
+                  소행성 데이터를 불러오는 중…
+                </p>
+              </div>
+            ) : !feed ? (
+              <div className="p-4">
+                <Alert variant="destructive" role="alert">
+                  <AlertTriangleIcon />
+                  <AlertTitle>소행성 데이터를 불러오지 못했습니다</AlertTitle>
+                  <AlertDescription>
+                    {error === "rate_limited"
+                      ? "NASA 호출 한도에 도달했습니다. 잠시 뒤에 다시 시도해 주세요."
+                      : "NASA 서버에서 데이터를 받지 못했습니다."}
+                  </AlertDescription>
+                  <AlertAction>
+                    <Button variant="outline" size="sm" onClick={() => void load(true)}>
+                      다시 시도
+                    </Button>
+                  </AlertAction>
+                </Alert>
+              </div>
+            ) : all.length === 0 ? (
+              <Empty>
+                <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    <TelescopeIcon />
+                  </EmptyMedia>
+                  <EmptyTitle>오늘은 소행성이 없습니다</EmptyTitle>
+                  <EmptyDescription>
+                    NASA가 UTC {feed.date}에 집계한 지구 근접 천체가 없습니다. 내일 다시 확인해 보세요.
+                  </EmptyDescription>
+                </EmptyHeader>
+              </Empty>
+            ) : (
+              <RadarCanvas
+                asteroids={remaining}
+                selectedId={selectedId}
+                onSelect={setSelectedId}
+                intercept={intercept}
+                reducedMotion={reducedMotion}
+              />
+            )}
+          </CardContent>
+        </Card>
+
+        <div className="flex flex-col gap-4">
+          <AsteroidPanel
+            asteroid={selected}
+            intercepted={selected ? intercepted.has(selected.id) : false}
+            intercepting={intercept !== null}
+            onIntercept={fire}
+          />
+          {all.length > 0 && <AsteroidList asteroids={remaining} selectedId={selectedId} onSelect={setSelectedId} />}
+        </div>
+      </div>
+    </section>
+  );
+}
