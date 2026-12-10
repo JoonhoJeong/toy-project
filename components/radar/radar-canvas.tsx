@@ -32,8 +32,8 @@ const MOON_AZIMUTH = -0.75;
 const BEAM_MS = 450;
 const SWEEP_MS = 6300;
 const MONO = "ui-monospace, Menlo, monospace";
-const GREEN = "110,255,170";
-const RED = "255,95,95";
+const GREEN = "94,234,212";
+const RED = "244,114,182";
 
 type Star = { x: number; y: number; r: number; phase: number; speed: number; twinkle: boolean };
 type Placed = Hittable & { asteroid: Asteroid; depth: number; heading: [number, number]; trail: number };
@@ -76,8 +76,8 @@ function renderBackground(w: number, h: number, dpr: number, stars: Star[]) {
   ctx.scale(dpr, dpr);
 
   const base = ctx.createLinearGradient(0, 0, w, h);
-  base.addColorStop(0, "#050816");
-  base.addColorStop(1, "#0b1233");
+  base.addColorStop(0, "#060916");
+  base.addColorStop(1, "#0d1030");
   ctx.fillStyle = base;
   ctx.fillRect(0, 0, w, h);
 
@@ -102,9 +102,9 @@ function renderBackground(w: number, h: number, dpr: number, stars: Star[]) {
 
   // 성운
   const nebulae: [number, number, number, string][] = [
-    [0.78, 0.25, 0.3, "rgba(120,80,220,0.16)"],
-    [0.2, 0.8, 0.28, "rgba(40,140,200,0.13)"],
-    [0.55, 0.9, 0.22, "rgba(200,70,160,0.09)"],
+    [0.78, 0.25, 0.3, "rgba(140,100,240,0.2)"],
+    [0.2, 0.8, 0.28, "rgba(40,200,190,0.16)"],
+    [0.55, 0.9, 0.22, "rgba(220,80,190,0.13)"],
   ];
   for (const [nx, ny, nr, color] of nebulae) {
     const g = ctx.createRadialGradient(nx * w, ny * h, 0, nx * w, ny * h, nr * w);
@@ -212,11 +212,11 @@ function renderRadarBackground(w: number, h: number, dpr: number, radius: number
   const cx = w / 2;
   const cy = h / 2;
 
-  ctx.fillStyle = "#031008";
+  ctx.fillStyle = "#050c14";
   ctx.fillRect(0, 0, w, h);
   const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius * 1.1);
-  glow.addColorStop(0, "rgba(40,160,90,0.18)");
-  glow.addColorStop(1, "rgba(40,160,90,0)");
+  glow.addColorStop(0, "rgba(60,200,190,0.18)");
+  glow.addColorStop(1, "rgba(60,200,190,0)");
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, w, h);
 
@@ -576,7 +576,7 @@ export function RadarCanvas({ asteroids, selectedId, onSelect, intercept, reduce
   return (
     <div
       ref={wrapRef}
-      className={`relative aspect-square w-full overflow-hidden rounded-xl sm:aspect-[16/11] ${mode === "radar" ? "bg-[#031008]" : "bg-[#050816]"}`}
+      className={`relative aspect-square w-full overflow-hidden rounded-2xl ring-1 ring-white/10 shadow-[0_0_40px_-10px_oklch(0.75_0.13_180/0.35)] sm:aspect-[16/11] ${mode === "radar" ? "bg-[#050c14]" : "bg-[#060916]"}`}
     >
       <canvas
         ref={canvasRef}
@@ -649,7 +649,7 @@ function drawTactical(
 
   // 지구: 와이어프레임 구체
   const earthR = Math.max(10, radius * 0.06);
-  ctx.fillStyle = "rgba(8,50,28,0.9)";
+  ctx.fillStyle = "rgba(10,48,56,0.9)";
   ctx.strokeStyle = `rgba(${GREEN},0.9)`;
   ctx.lineWidth = 1;
   ctx.beginPath();
@@ -718,7 +718,7 @@ function drawTactical(
     const ly = p.y + uy * off;
     ctx.textAlign = ux > 0.35 ? "left" : ux < -0.35 ? "right" : "center";
     ctx.textBaseline = uy > 0.35 ? "top" : uy < -0.35 ? "bottom" : "middle";
-    ctx.shadowColor = "rgba(0,12,4,0.95)";
+    ctx.shadowColor = "rgba(2,10,16,0.95)";
     ctx.shadowBlur = 4;
     ctx.fillStyle = `rgba(${color},0.95)`;
     ctx.fillText(a.name, lx, ly);
@@ -733,7 +733,7 @@ function drawTactical(
     if (!p) continue;
     const r = p.size + 8 + (motion ? 1.5 * Math.sin(now * 0.006) : 0);
     const c = 5;
-    ctx.strokeStyle = "rgba(220,255,235,0.95)";
+    ctx.strokeStyle = "rgba(225,255,250,0.95)";
     ctx.lineWidth = 1.6;
     for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
       ctx.beginPath();
