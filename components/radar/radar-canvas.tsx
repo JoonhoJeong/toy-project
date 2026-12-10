@@ -18,6 +18,8 @@ import {
 } from "@/lib/radar";
 import { flybyAt } from "@/lib/timelapse";
 
+import { BEAM_MS, CHARGE_MS, DEBRIS_MS, HIT_MS, REDUCED_HIDE_MS } from "./intercept-timing";
+import { rng } from "./rng";
 import { drawSolarBackdrop } from "./solar-backdrop";
 
 export type Intercept = { id: string; startedAt: number; duration: number };
@@ -35,10 +37,6 @@ type Props = {
 };
 
 const TILT = DISC_TILT;
-const CHARGE_MS = 900;
-const HIT_MS = 1300;
-const BEAM_MS = 1900;
-const DEBRIS_MS = 850;
 const SWEEP_MS = 6300;
 const MONO = "ui-monospace, Menlo, monospace";
 const GREEN = "94,234,212";
@@ -46,17 +44,6 @@ const RED = "244,114,182";
 
 type Star = { x: number; y: number; r: number; phase: number; speed: number; twinkle: boolean };
 type Placed = Hittable & { asteroid: Asteroid; depth: number; heading: [number, number]; trail: number; ld: number };
-
-function rng(seed: number) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 function makeStars(): Star[] {
   const r = rng(7);
@@ -335,7 +322,7 @@ export function RadarCanvas({ asteroids, selectedId, onSelect, intercept, reduce
     else ctx.clearRect(0, 0, w, h);
 
     // 소행성 배치(두 모드 공통)
-    const hiddenAfter = intercept ? (reducedMotion ? 150 : BEAM_MS) : Infinity;
+    const hiddenAfter = intercept ? (reducedMotion ? REDUCED_HIDE_MS : BEAM_MS) : Infinity;
     const elapsed = intercept ? now - intercept.startedAt : 0;
     const placed: Placed[] = asteroids.map((a) => {
       // 타임랩스 중에는 통과 경로의 위치와 진행 방향을 쓰고, 아니면 근접 접근 거리에 놓는다.

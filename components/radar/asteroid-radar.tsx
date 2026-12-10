@@ -1,6 +1,7 @@
 "use client";
 
 import { AlertTriangleIcon, ClockIcon, RefreshCwIcon, RotateCcwIcon, TelescopeIcon } from "lucide-react";
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -13,14 +14,31 @@ import { flybyAt, timelapseRange } from "@/lib/timelapse";
 
 import { AsteroidList } from "./asteroid-list";
 import { AsteroidPanel } from "./asteroid-panel";
-import { DATA_NOTICE } from "./disclaimer";
+import { DATA_NOTICE, DATA_NOTICE_3D } from "./disclaimer";
 import { RadarCanvas, type Intercept, type RadarMode } from "./radar-canvas";
+import type { CameraState } from "./space-view-3d";
 import { RANGE_SECONDS, SPEEDS, TimelapseControls } from "./timelapse-controls";
 
-const MODES: { value: RadarMode; label: string }[] = [
+type ViewMode = RadarMode | "3d";
+
+const MODES: { value: ViewMode; label: string }[] = [
   { value: "space", label: "우주 뷰" },
   { value: "radar", label: "레이더 뷰" },
+  { value: "3d", label: "3D 뷰" },
 ];
+
+// 3D 뷰(three 포함)는 사용자가 처음 고를 때 받는다.
+const SpaceView3d = dynamic(() => import("./space-view-3d"), {
+  ssr: false,
+  loading: () => (
+    <div role="status" className="relative">
+      <Skeleton className="aspect-square w-full sm:aspect-[16/11]" />
+      <p className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">
+        3D 뷰를 불러오는 중…
+      </p>
+    </div>
+  ),
+});
 
 const FULL_MS = 2800;
 const REDUCED_MS = 400;
@@ -56,7 +74,8 @@ export function AsteroidRadar() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [intercepted, setIntercepted] = useState<Set<string>>(new Set());
   const [intercept, setIntercept] = useState<Intercept | null>(null);
-  const [mode, setMode] = useState<RadarMode>("space");
+  const [mode, setMode] = useState<ViewMode>("space");
+  const camera = useRef<CameraState | null>(null);
   const [timelapse, setTimelapse] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [speedIndex, setSpeedIndex] = useState(0);
@@ -138,6 +157,7 @@ export function AsteroidRadar() {
   const hazardCount = remaining.filter((a) => a.hazardous).length;
   const selected = all.find((a) => a.id === selectedId) ?? null;
   const showStale = feed !== null && (feed.stale || error !== null);
+  const notice = mode === "3d" ? DATA_NOTICE_3D : DATA_NOTICE;
   const clockMs = timelapseOn ? range.startMs + offsetMs : null;
   const flyby = selected && clockMs !== null ? flybyAt(selected, clockMs) : null;
 
@@ -163,7 +183,7 @@ export function AsteroidRadar() {
               <dd className="text-2xl font-semibold tabular-nums">{feed ? feed.date : "–"}</dd>
             </div>
           </dl>
-          <p className="text-xs text-muted-foreground">{DATA_NOTICE}</p>
+          <p className="text-xs text-muted-foreground">{notice}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <div role="group" aria-label="표시 모드" className="flex gap-1">
@@ -246,6 +266,17 @@ export function AsteroidRadar() {
                     </EmptyDescription>
                   </EmptyHeader>
                 </Empty>
+              ) : mode === "3d" ? (
+                <SpaceView3d
+                  asteroids={remaining}
+                  selectedId={selectedId}
+                  onSelect={setSelectedId}
+                  intercept={intercept}
+                  reducedMotion={reducedMotion}
+                  clockMs={clockMs}
+                  camera={camera}
+                  onExit={() => setMode("space")}
+                />
               ) : (
                 <RadarCanvas
                   asteroids={remaining}
@@ -280,6 +311,7 @@ export function AsteroidRadar() {
             intercepting={intercept !== null}
             onIntercept={fire}
             dockAction={compact}
+            notice={notice}
           />
           {all.length > 0 && <AsteroidList asteroids={remaining} selectedId={selectedId} onSelect={setSelectedId} />}
         </div>
