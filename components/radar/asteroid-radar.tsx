@@ -25,21 +25,28 @@ const REDUCED_MS = 400;
 
 type LoadError = "rate_limited" | "upstream_error";
 
-function subscribeMotion(callback: () => void) {
-  const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-  mq.addEventListener("change", callback);
-  return () => mq.removeEventListener("change", callback);
-}
-
-function useReducedMotion() {
+function useMediaQuery(query: string) {
+  const subscribe = useCallback(
+    (callback: () => void) => {
+      const mq = window.matchMedia(query);
+      mq.addEventListener("change", callback);
+      return () => mq.removeEventListener("change", callback);
+    },
+    [query],
+  );
   return useSyncExternalStore(
-    subscribeMotion,
-    () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+    subscribe,
+    () => window.matchMedia(query).matches,
     () => false,
   );
 }
 
+function useReducedMotion() {
+  return useMediaQuery("(prefers-reduced-motion: reduce)");
+}
+
 export function AsteroidRadar() {
+  const compact = useMediaQuery("(max-width: 1023px)");
   const [feed, setFeed] = useState<NeoFeed | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<LoadError | null>(null);
@@ -100,7 +107,7 @@ export function AsteroidRadar() {
   const showStale = feed !== null && (feed.stale || error !== null);
 
   return (
-    <section className="flex flex-col gap-4" aria-label="소행성 레이더">
+    <section className={`flex flex-col gap-4${compact ? " pb-24" : ""}`} aria-label="소행성 레이더">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-col gap-1">
           <dl className="flex gap-6 text-sm">
@@ -216,6 +223,7 @@ export function AsteroidRadar() {
             intercepted={selected ? intercepted.has(selected.id) : false}
             intercepting={intercept !== null}
             onIntercept={fire}
+            dockAction={compact}
           />
           {all.length > 0 && <AsteroidList asteroids={remaining} selectedId={selectedId} onSelect={setSelectedId} />}
         </div>

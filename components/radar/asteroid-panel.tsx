@@ -1,4 +1,5 @@
 import { CrosshairIcon } from "lucide-react";
+import { createPortal } from "react-dom";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -13,9 +14,17 @@ type Props = {
   intercepted: boolean;
   intercepting: boolean;
   onIntercept: (id: string) => void;
+  /** 좁은 화면에서 요격 버튼을 화면 아래에 고정한다. */
+  dockAction?: boolean;
 };
 
-export function AsteroidPanel({ asteroid, intercepted, intercepting, onIntercept }: Props) {
+export function AsteroidPanel({ asteroid, intercepted, intercepting, onIntercept, dockAction = false }: Props) {
+  const fireButton = asteroid && !intercepted && (
+    <Button size="lg" className={dockAction ? "w-full" : undefined} disabled={intercepting} onClick={() => onIntercept(asteroid.id)}>
+      <CrosshairIcon data-icon="inline-start" />
+      레이저 요격
+    </Button>
+  );
   return (
     <Card role="region" aria-label="소행성 정보">
       <CardHeader>
@@ -53,10 +62,14 @@ export function AsteroidPanel({ asteroid, intercepted, intercepting, onIntercept
         )}
         {asteroid && !intercepted && (
           <div className="flex flex-col gap-2">
-            <Button size="lg" disabled={intercepting} onClick={() => onIntercept(asteroid.id)}>
-              <CrosshairIcon data-icon="inline-start" />
-              레이저 요격
-            </Button>
+            {dockAction
+              ? createPortal(
+                  <div className="fixed inset-x-0 bottom-0 z-40 border-t border-foreground/12 bg-background/85 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-md">
+                    {fireButton}
+                  </div>,
+                  document.body,
+                )
+              : fireButton}
             <p className="text-xs text-muted-foreground">
               요격은 화면 안의 시뮬레이션입니다. NASA 데이터는 바뀌지 않고, 실제 방어 수단이 아닙니다.
             </p>

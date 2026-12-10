@@ -32,11 +32,11 @@ function ok(feed: NeoFeed) {
   return new Response(JSON.stringify(feed), { status: 200 });
 }
 
-function stubMotion(reduced: boolean) {
+function stubMotion(reduced: boolean, narrow = false) {
   vi.stubGlobal(
     "matchMedia",
     vi.fn((query: string) => ({
-      matches: reduced && query.includes("prefers-reduced-motion"),
+      matches: (reduced && query.includes("prefers-reduced-motion")) || (narrow && query.includes("max-width")),
       media: query,
       addEventListener: () => {},
       removeEventListener: () => {},
@@ -224,6 +224,18 @@ describe("레이저 요격", () => {
 
     expect(screen.getByTestId("tracked-count")).toHaveTextContent("3");
     expect(screen.getByRole("button", { name: /2026 AA/ })).toBeInTheDocument();
+  });
+
+  it("좁은 화면에서는 요격 버튼이 패널 밖 하단 고정 영역에 하나만 나타난다", async () => {
+    stubMotion(false, true);
+    await renderLoaded();
+    fireEvent.click(screen.getByRole("button", { name: /2026 BB/ }));
+
+    const buttons = screen.getAllByRole("button", { name: "레이저 요격" });
+    expect(buttons).toHaveLength(1);
+    const panel = screen.getByRole("region", { name: "소행성 정보" });
+    expect(panel).not.toContainElement(buttons[0]);
+    expect(buttons[0].parentElement).toHaveClass("fixed");
   });
 
   it("prefers-reduced-motion이면 요격이 짧은 연출로 끝난다", async () => {
