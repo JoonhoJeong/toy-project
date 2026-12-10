@@ -4,6 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AsteroidRadar } from "@/components/radar/asteroid-radar";
 import type { Asteroid, NeoFeed } from "@/lib/neo";
 
+// 3D 뷰가 기본이지만 jsdom에는 WebGL이 없다. 3D 장면과 WebGL 대체 안내는
+// space-view-3d.test.tsx가 맡고, 여기서는 화면 틀만 확인하도록 3D 뷰를 대신한다.
+vi.mock("@/components/radar/space-view-3d", () => ({
+  default: () => <div data-testid="space-view-3d" />,
+}));
+
+const NOTICE_3D = "거리, 속도, 지름은 NASA 값이고 방향과 높이는 연출";
+
 const asteroid = (over: Partial<Asteroid>): Asteroid => ({
   id: "1",
   name: "2026 AA",
@@ -77,7 +85,7 @@ describe("불러오기", () => {
   it("로딩 중에도 NASA 값과 연출 방향 안내가 보인다", () => {
     vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
     render(<AsteroidRadar />);
-    expect(screen.getAllByText(/거리, 속도, 지름은 NASA 값이고 방향은 연출/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(new RegExp(NOTICE_3D)).length).toBeGreaterThan(0);
   });
 
   it("오늘 소행성이 없으면 빈 상태 안내를 보여준다", async () => {
@@ -143,7 +151,7 @@ describe("선택과 정보 패널", () => {
     expect(panel).toHaveTextContent("2026-12-10 04:30 UTC");
     expect(panel).toHaveTextContent("위험 천체");
     expect(panel).toHaveTextContent("시내버스");
-    expect(panel).toHaveTextContent("거리, 속도, 지름은 NASA 값이고 방향은 연출");
+    expect(panel).toHaveTextContent(NOTICE_3D);
     expect(item).toHaveAttribute("aria-pressed", "true");
   });
 
@@ -156,10 +164,11 @@ describe("선택과 정보 패널", () => {
 });
 
 describe("표시 모드", () => {
-  it("레이더 뷰가 기본이고, 우주 뷰 버튼은 없으며 소행성 목록과 선택이 그대로 동작한다", async () => {
+  it("3D 뷰가 기본이고, 우주 뷰 버튼은 없으며 소행성 목록과 선택이 그대로 동작한다", async () => {
     await renderLoaded();
     const group = screen.getByRole("group", { name: "표시 모드" });
-    expect(within(group).getByRole("button", { name: "레이더 뷰" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(group).getByRole("button", { name: "3D 뷰" })).toHaveAttribute("aria-pressed", "true");
+    expect(await screen.findByTestId("space-view-3d")).toBeInTheDocument();
     expect(within(group).queryByRole("button", { name: "우주 뷰" })).not.toBeInTheDocument();
     expect(screen.getByTestId("tracked-count")).toHaveTextContent("3");
 

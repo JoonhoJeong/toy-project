@@ -22,11 +22,11 @@ import { RANGE_SECONDS, SPEEDS, TimelapseControls } from "./timelapse-controls";
 type ViewMode = "radar" | "3d";
 
 const MODES: { value: ViewMode; label: string }[] = [
-  { value: "radar", label: "레이더 뷰" },
   { value: "3d", label: "3D 뷰" },
+  { value: "radar", label: "레이더 뷰" },
 ];
 
-// 3D 뷰(three 포함)는 사용자가 처음 고를 때 받는다.
+// 3D 뷰(three 포함)는 첫 화면 묶음과 따로, 3D 뷰를 그릴 때 받는다.
 const SpaceView3d = dynamic(() => import("./space-view-3d"), {
   ssr: false,
   loading: () => (
@@ -73,7 +73,7 @@ export function AsteroidRadar() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [intercepted, setIntercepted] = useState<Set<string>>(new Set());
   const [intercept, setIntercept] = useState<Intercept | null>(null);
-  const [mode, setMode] = useState<ViewMode>("radar");
+  const [mode, setMode] = useState<ViewMode>("3d");
   const camera = useRef<CameraState | null>(null);
   const [timelapse, setTimelapse] = useState(false);
   const [playing, setPlaying] = useState(false);
