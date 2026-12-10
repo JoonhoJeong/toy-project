@@ -24,11 +24,21 @@ type Props = {
   intercepted: boolean;
   intercepting: boolean;
   onIntercept: (id: string) => void;
+  /** 화면에 밝히는 데이터 출처 안내. 3D 뷰에서는 높이도 연출이라고 밝힌다. */
+  notice?: string;
   /** 좁은 화면에서 요격 버튼을 화면 아래에 고정한다. */
   dockAction?: boolean;
 };
 
-export function AsteroidPanel({ asteroid, flyby = null, intercepted, intercepting, onIntercept, dockAction = false }: Props) {
+export function AsteroidPanel({
+  asteroid,
+  flyby = null,
+  intercepted,
+  intercepting,
+  onIntercept,
+  dockAction = false,
+  notice = DATA_NOTICE,
+}: Props) {
   const fireButton = asteroid && !intercepted && (
     <Button size="lg" className={dockAction ? "w-full" : undefined} disabled={intercepting} onClick={() => onIntercept(asteroid.id)}>
       <CrosshairIcon data-icon="inline-start" />
@@ -94,7 +104,7 @@ export function AsteroidPanel({ asteroid, flyby = null, intercepted, interceptin
             </p>
           </div>
         )}
-        <p className="text-xs text-muted-foreground">{DATA_NOTICE}</p>
+        <p className="text-xs text-muted-foreground">{notice}</p>
       </CardContent>
     </Card>
   );
