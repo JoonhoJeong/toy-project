@@ -155,6 +155,22 @@ describe("선택과 정보 패널", () => {
   });
 });
 
+describe("표시 모드", () => {
+  it("우주 뷰가 기본이고, 레이더 뷰로 바꿔도 소행성 목록과 선택이 그대로 동작한다", async () => {
+    await renderLoaded();
+    const group = screen.getByRole("group", { name: "표시 모드" });
+    expect(within(group).getByRole("button", { name: "우주 뷰" })).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(within(group).getByRole("button", { name: "레이더 뷰" }));
+    expect(within(group).getByRole("button", { name: "레이더 뷰" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(group).getByRole("button", { name: "우주 뷰" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByTestId("tracked-count")).toHaveTextContent("3");
+
+    fireEvent.click(screen.getByRole("button", { name: /2026 BB/ }));
+    expect(screen.getByRole("region", { name: "소행성 정보" })).toHaveTextContent("2026 BB");
+  });
+});
+
 describe("레이저 요격", () => {
   async function selectAndFire(name: RegExp) {
     fireEvent.click(screen.getByRole("button", { name }));
