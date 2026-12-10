@@ -441,6 +441,8 @@ export default function SpaceView3d(props: Props) {
       const motion = !reducedMotion;
       controls.enableDamping = motion;
       controls.update();
+      // 투영과 클릭 판정이 이번 프레임의 카메라를 쓰도록 렌더 전에 행렬을 갱신한다.
+      cam.updateMatrixWorld();
 
       starGroups.forEach((s, g) => {
         if (g === 0) return;
@@ -647,16 +649,24 @@ export default function SpaceView3d(props: Props) {
     raf = requestAnimationFrame(loop);
 
     // 클릭과 드래그를 구분해, 카메라를 돌리고 손을 뗀 것은 선택으로 치지 않는다.
+    // 두 손가락 핀치처럼 포인터가 둘 이상 눌린 제스처도 선택으로 치지 않는다.
     const el = renderer.domElement;
+    const pressed = new Set<number>();
     let down: { x: number; y: number } | null = null;
     const local = (e: PointerEvent) => {
       const rect = el.getBoundingClientRect();
       return { x: e.clientX - rect.left, y: e.clientY - rect.top };
     };
     const onDown = (e: PointerEvent) => {
-      down = local(e);
+      pressed.add(e.pointerId);
+      down = pressed.size === 1 ? local(e) : null;
+    };
+    const onCancel = (e: PointerEvent) => {
+      pressed.delete(e.pointerId);
+      down = null;
     };
     const onUp = (e: PointerEvent) => {
+      pressed.delete(e.pointerId);
       if (!down) return;
       const p = local(e);
       const moved = Math.hypot(p.x - down.x, p.y - down.y);
@@ -665,7 +675,7 @@ export default function SpaceView3d(props: Props) {
       propsRef.current.onSelect(hitTest(frames, p.x, p.y));
     };
     const onMove = (e: PointerEvent) => {
-      if (down) return;
+      if (pressed.size > 0) return;
       const p = local(e);
       const id = hitTest(frames, p.x, p.y);
       if (id !== hover) {
@@ -679,6 +689,7 @@ export default function SpaceView3d(props: Props) {
     el.style.cursor = "grab";
     el.addEventListener("pointerdown", onDown);
     el.addEventListener("pointerup", onUp);
+    el.addEventListener("pointercancel", onCancel);
     el.addEventListener("pointermove", onMove);
     el.addEventListener("pointerleave", onLeave);
 
@@ -687,6 +698,7 @@ export default function SpaceView3d(props: Props) {
       ro?.disconnect();
       el.removeEventListener("pointerdown", onDown);
       el.removeEventListener("pointerup", onUp);
+      el.removeEventListener("pointercancel", onCancel);
       el.removeEventListener("pointermove", onMove);
       el.removeEventListener("pointerleave", onLeave);
       remember();
