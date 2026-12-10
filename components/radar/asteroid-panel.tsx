@@ -6,11 +6,21 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { busComparison, formatDiameter, formatDistance, formatUtc, formatVelocity } from "@/lib/format";
 import type { Asteroid } from "@/lib/neo";
+import type { Flyby } from "@/lib/timelapse";
 
 import { DATA_NOTICE } from "./disclaimer";
 
+const PHASE_LABEL: Record<Flyby["phase"], string> = {
+  before: "접근 전",
+  at: "접근 중",
+  after: "접근 후",
+  fixed: "",
+};
+
 type Props = {
   asteroid: Asteroid | null;
+  /** 타임랩스 중 선택한 소행성의 현재 위치. 타임랩스가 꺼져 있으면 null. */
+  flyby?: Flyby | null;
   intercepted: boolean;
   intercepting: boolean;
   onIntercept: (id: string) => void;
@@ -18,7 +28,7 @@ type Props = {
   dockAction?: boolean;
 };
 
-export function AsteroidPanel({ asteroid, intercepted, intercepting, onIntercept, dockAction = false }: Props) {
+export function AsteroidPanel({ asteroid, flyby = null, intercepted, intercepting, onIntercept, dockAction = false }: Props) {
   const fireButton = asteroid && !intercepted && (
     <Button size="lg" className={dockAction ? "w-full" : undefined} disabled={intercepting} onClick={() => onIntercept(asteroid.id)}>
       <CrosshairIcon data-icon="inline-start" />
@@ -52,6 +62,15 @@ export function AsteroidPanel({ asteroid, intercepted, intercepting, onIntercept
             <dd>{formatVelocity(asteroid.velocityKps)}</dd>
             <dt className="text-muted-foreground">접근 거리</dt>
             <dd>{formatDistance(asteroid.missLd, asteroid.missKm)}</dd>
+            {flyby && (
+              <>
+                <dt className="text-muted-foreground">현재 거리</dt>
+                <dd>
+                  {formatDistance(flyby.ld, flyby.km)}
+                  {PHASE_LABEL[flyby.phase] && ` · ${PHASE_LABEL[flyby.phase]}`}
+                </dd>
+              </>
+            )}
             <dt className="text-muted-foreground">접근 시각</dt>
             <dd>{formatUtc(asteroid.approachAt)}</dd>
             <dt className="text-muted-foreground">위험 천체</dt>

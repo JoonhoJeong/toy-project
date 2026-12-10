@@ -16,6 +16,7 @@ import {
   type DiscView,
   type Hittable,
 } from "@/lib/radar";
+import { flybyAt } from "@/lib/timelapse";
 
 import { drawSolarBackdrop } from "./solar-backdrop";
 
@@ -29,6 +30,8 @@ type Props = {
   intercept: Intercept | null;
   reducedMotion: boolean;
   mode: RadarMode;
+  /** 타임랩스가 가리키는 UTC 시각(epoch ms). null이면 모든 소행성이 근접 접근 거리에 놓인다. */
+  clockMs: number | null;
 };
 
 const TILT = DISC_TILT;
@@ -42,7 +45,7 @@ const GREEN = "94,234,212";
 const RED = "244,114,182";
 
 type Star = { x: number; y: number; r: number; phase: number; speed: number; twinkle: boolean };
-type Placed = Hittable & { asteroid: Asteroid; depth: number; heading: [number, number]; trail: number };
+type Placed = Hittable & { asteroid: Asteroid; depth: number; heading: [number, number]; trail: number; ld: number };
 
 function rng(seed: number) {
   let a = seed >>> 0;
@@ -288,10 +291,10 @@ function sphere(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, 
   ctx.fill();
 }
 
-export function RadarCanvas({ asteroids, selectedId, onSelect, intercept, reducedMotion, mode }: Props) {
+export function RadarCanvas({ asteroids, selectedId, onSelect, intercept, reducedMotion, mode, clockMs }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const propsRef = useRef({ asteroids, selectedId, intercept, reducedMotion, mode });
+  const propsRef = useRef({ asteroids, selectedId, intercept, reducedMotion, mode, clockMs });
   const placedRef = useRef<Placed[]>([]);
   const hoverRef = useRef<string | null>(null);
   const sizeRef = useRef({ w: 0, h: 0, dpr: 1 });
@@ -302,7 +305,7 @@ export function RadarCanvas({ asteroids, selectedId, onSelect, intercept, reduce
   const drawRef = useRef<(t: number) => void>(() => {});
 
   useEffect(() => {
-    propsRef.current = { asteroids, selectedId, intercept, reducedMotion, mode };
+    propsRef.current = { asteroids, selectedId, intercept, reducedMotion, mode, clockMs };
   });
 
   const draw = useCallback((now: number) => {
@@ -310,7 +313,7 @@ export function RadarCanvas({ asteroids, selectedId, onSelect, intercept, reduce
     const ctx = canvas?.getContext("2d");
     const { w, h, dpr } = sizeRef.current;
     if (!canvas || !ctx || w === 0) return;
-    const { asteroids, selectedId, intercept, reducedMotion, mode } = propsRef.current;
+    const { asteroids, selectedId, intercept, reducedMotion, mode, clockMs } = propsRef.current;
     const motion = !reducedMotion;
     const tactical = mode === "radar";
     const tilt = tactical ? 1 : TILT;
@@ -335,12 +338,16 @@ export function RadarCanvas({ asteroids, selectedId, onSelect, intercept, reduce
     const hiddenAfter = intercept ? (reducedMotion ? 150 : BEAM_MS) : Infinity;
     const elapsed = intercept ? now - intercept.startedAt : 0;
     const placed: Placed[] = asteroids.map((a) => {
-      const az = azimuthFor(a.id);
-      const base = projectToDisc(distanceToRadius(a.missLd), az, view);
+      // 타임랩스 중에는 통과 경로의 위치와 진행 방향을 쓰고, 아니면 근접 접근 거리에 놓는다.
+      const flyby = clockMs === null ? null : flybyAt(a, clockMs);
+      const az = flyby ? flyby.azimuth : azimuthFor(a.id);
+      const ld = flyby ? flyby.ld : a.missLd;
+      const base = projectToDisc(distanceToRadius(ld), az, view);
       const hAng = azimuthFor(`${a.id}:heading`);
-      const heading: [number, number] = [Math.cos(hAng), Math.sin(hAng)];
+      const heading: [number, number] = flyby ? flyby.heading : [Math.cos(hAng), Math.sin(hAng)];
       const trail = trailLength(a.velocityKps) * (radius / 300);
-      const drift = motion ? Math.sin(now * 0.0002 * (0.5 + a.velocityKps / 20) + az) * trail * 0.12 : 0;
+      const drift =
+        motion && !flyby ? Math.sin(now * 0.0002 * (0.5 + a.velocityKps / 20) + az) * trail * 0.12 : 0;
       const depth = tactical ? 1 : base.depth;
       return {
         id: a.id,
@@ -351,6 +358,7 @@ export function RadarCanvas({ asteroids, selectedId, onSelect, intercept, reduce
         size: (tactical ? Math.min(sizeFor(a.diameterMaxM), 9) : sizeFor(a.diameterMaxM)) * depth,
         heading,
         trail,
+        ld,
       };
     });
     placedRef.current = placed;
@@ -498,7 +506,7 @@ export function RadarCanvas({ asteroids, selectedId, onSelect, intercept, reduce
       ctx.fillStyle = a.hazardous ? "rgba(255,190,180,0.95)" : "rgba(220,232,255,0.92)";
       ctx.fillText(a.name, lx, ly - (uy > 0.35 ? 0 : 0));
       ctx.fillStyle = "rgba(170,190,230,0.85)";
-      ctx.fillText(`${a.missLd.toFixed(1)} LD`, lx, ly + (uy < -0.35 ? -13 : 13));
+      ctx.fillText(`${p.ld.toFixed(1)} LD`, lx, ly + (uy < -0.35 ? -13 : 13));
       ctx.shadowBlur = 0;
       ctx.textAlign = "left";
     }
@@ -574,6 +582,11 @@ export function RadarCanvas({ asteroids, selectedId, onSelect, intercept, reduce
     }
     return () => cancelAnimationFrame(raf);
   }, [reducedMotion, intercept, asteroids, selectedId, mode, requestDraw]);
+
+  // 모션 감소 상태에서는 루프가 돌지 않으므로, 타임랩스 시각이 바뀔 때마다 한 번 다시 그린다.
+  useEffect(() => {
+    requestDraw();
+  }, [clockMs, requestDraw]);
 
   useEffect(
     () => () => {
@@ -737,7 +750,7 @@ function drawTactical(
     ctx.fillStyle = `rgba(${color},0.95)`;
     ctx.fillText(a.name, lx, ly);
     ctx.fillStyle = `rgba(${color},0.7)`;
-    ctx.fillText(`${a.missLd.toFixed(1)}LD ${a.velocityKps.toFixed(1)}km/s`, lx, ly + (uy < -0.35 ? -12 : 12));
+    ctx.fillText(`${p.ld.toFixed(1)}LD ${a.velocityKps.toFixed(1)}km/s`, lx, ly + (uy < -0.35 ? -12 : 12));
     ctx.shadowBlur = 0;
   }
 
