@@ -13,7 +13,12 @@ import type { NeoFeed } from "@/lib/neo";
 import { AsteroidList } from "./asteroid-list";
 import { AsteroidPanel } from "./asteroid-panel";
 import { DATA_NOTICE } from "./disclaimer";
-import { RadarCanvas, type Intercept } from "./radar-canvas";
+import { RadarCanvas, type Intercept, type RadarMode } from "./radar-canvas";
+
+const MODES: { value: RadarMode; label: string }[] = [
+  { value: "space", label: "우주 뷰" },
+  { value: "radar", label: "레이더 뷰" },
+];
 
 const FULL_MS = 1500;
 const REDUCED_MS = 400;
@@ -41,6 +46,7 @@ export function AsteroidRadar() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [intercepted, setIntercepted] = useState<Set<string>>(new Set());
   const [intercept, setIntercept] = useState<Intercept | null>(null);
+  const [mode, setMode] = useState<RadarMode>("space");
   const reducedMotion = useReducedMotion();
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -117,7 +123,19 @@ export function AsteroidRadar() {
           </dl>
           <p className="text-xs text-muted-foreground">{DATA_NOTICE}</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <div role="group" aria-label="표시 모드" className="flex gap-1">
+            {MODES.map((m) => (
+              <Button
+                key={m.value}
+                variant={mode === m.value ? "default" : "outline"}
+                aria-pressed={mode === m.value}
+                onClick={() => setMode(m.value)}
+              >
+                {m.label}
+              </Button>
+            ))}
+          </div>
           <Button variant="outline" onClick={() => void load(false)} disabled={loading || !feed}>
             <RefreshCwIcon data-icon="inline-start" />
             새로고침
@@ -186,6 +204,7 @@ export function AsteroidRadar() {
                 onSelect={setSelectedId}
                 intercept={intercept}
                 reducedMotion={reducedMotion}
+                mode={mode}
               />
             )}
           </CardContent>
