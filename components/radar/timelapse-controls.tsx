@@ -12,6 +12,8 @@ import { TIMELAPSE_NOTICE } from "./disclaimer";
 
 /** 재생 배속. 1배속은 재생 범위 전체를 RANGE_SECONDS초에 재생한다. */
 export const SPEEDS = [1, 2, 4, 8];
+/** 앱을 열었을 때의 배속(×2). */
+export const DEFAULT_SPEED_INDEX = SPEEDS.indexOf(2);
 export const RANGE_SECONDS = 60;
 
 type Props = {

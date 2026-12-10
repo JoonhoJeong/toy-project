@@ -17,7 +17,7 @@ import { AsteroidPanel } from "./asteroid-panel";
 import { DATA_NOTICE, DATA_NOTICE_3D } from "./disclaimer";
 import { RadarCanvas, type Intercept } from "./radar-canvas";
 import type { CameraState } from "./space-view-3d";
-import { RANGE_SECONDS, SPEEDS, TimelapseControls } from "./timelapse-controls";
+import { DEFAULT_SPEED_INDEX, RANGE_SECONDS, SPEEDS, TimelapseControls } from "./timelapse-controls";
 
 type ViewMode = "radar" | "3d";
 
@@ -75,11 +75,13 @@ export function AsteroidRadar() {
   const [intercept, setIntercept] = useState<Intercept | null>(null);
   const [mode, setMode] = useState<ViewMode>("3d");
   const camera = useRef<CameraState | null>(null);
-  const [timelapse, setTimelapse] = useState(false);
-  const [playing, setPlaying] = useState(false);
-  const [speedIndex, setSpeedIndex] = useState(0);
+  const [timelapse, setTimelapse] = useState(true);
+  // null은 아직 사용자가 재생을 조작하지 않은 상태다. 이때는 동작 줄이기 설정이 없으면 자동 재생한다.
+  const [playChoice, setPlayChoice] = useState<boolean | null>(null);
+  const [speedIndex, setSpeedIndex] = useState(DEFAULT_SPEED_INDEX);
   const [offsetMs, setOffsetMs] = useState(0);
   const reducedMotion = useReducedMotion();
+  const playing = playChoice ?? !reducedMotion;
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const load = useCallback(async (initial: boolean) => {
@@ -132,7 +134,7 @@ export function AsteroidRadar() {
 
   const toggleTimelapse = () => {
     setTimelapse((on) => !on);
-    setPlaying(false);
+    setPlayChoice(false);
     setOffsetMs(0);
   };
 
@@ -294,7 +296,7 @@ export function AsteroidRadar() {
               offsetMs={offsetMs}
               playing={playing}
               speedIndex={speedIndex}
-              onTogglePlay={() => setPlaying((p) => !p)}
+              onTogglePlay={() => setPlayChoice(!playing)}
               onSeek={setOffsetMs}
               onSpeedChange={setSpeedIndex}
             />
