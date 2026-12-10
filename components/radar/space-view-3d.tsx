@@ -217,7 +217,7 @@ function rockGeometry(id: string) {
 
 type Rock = { mesh: THREE.Mesh; spin: THREE.Vector3 };
 
-type Frame = Hittable & { asteroid: Asteroid; world: Vec3; heading: Vec3; ld: number; sizeWorld: number };
+type Frame = Hittable & { asteroid: Asteroid; world: Vec3; heading: Vec3; ld: number };
 
 function disposeScene(scene: THREE.Scene) {
   scene.traverse((o) => {
@@ -491,7 +491,6 @@ export default function SpaceView3d(props: Props) {
           world,
           heading: p.heading,
           ld: p.ld,
-          sizeWorld,
           x: proj.x,
           y: proj.y,
           size: sizeWorld * proj.scale,
