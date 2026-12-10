@@ -249,9 +249,9 @@ describe("타임랩스와 표시 모드", () => {
     seekTo(onRefDay(9, 30));
 
     const group = screen.getByRole("group", { name: "표시 모드" });
-    fireEvent.click(within(group).getByRole("button", { name: "3D 뷰" }));
-    expect(clock()).toHaveTextContent("12-10 09:30 UTC");
     fireEvent.click(within(group).getByRole("button", { name: "레이더 뷰" }));
+    expect(clock()).toHaveTextContent("12-10 09:30 UTC");
+    fireEvent.click(within(group).getByRole("button", { name: "3D 뷰" }));
     expect(clock()).toHaveTextContent("12-10 09:30 UTC");
     expect(toggle()).toHaveAttribute("aria-pressed", "true");
   });

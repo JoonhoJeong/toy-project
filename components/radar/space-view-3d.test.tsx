@@ -50,29 +50,29 @@ const modeButton = (name: string) =>
   within(screen.getByRole("group", { name: "표시 모드" })).getByRole("button", { name });
 
 describe("표시 모드", () => {
-  it("레이더 뷰, 3D 뷰 두 가지가 있고 처음에는 레이더 뷰가 선택돼 있다", async () => {
+  it("3D 뷰, 레이더 뷰 순서로 두 가지가 있고 처음에는 3D 뷰가 선택돼 있다", async () => {
     await renderLoaded();
     const buttons = within(screen.getByRole("group", { name: "표시 모드" })).getAllByRole("button");
-    expect(buttons.map((b) => b.textContent)).toEqual(["레이더 뷰", "3D 뷰"]);
-    expect(modeButton("레이더 뷰")).toHaveAttribute("aria-pressed", "true");
-    expect(modeButton("3D 뷰")).toHaveAttribute("aria-pressed", "false");
+    expect(buttons.map((b) => b.textContent)).toEqual(["3D 뷰", "레이더 뷰"]);
+    expect(modeButton("3D 뷰")).toHaveAttribute("aria-pressed", "true");
+    expect(modeButton("레이더 뷰")).toHaveAttribute("aria-pressed", "false");
   });
 
-  it("3D 뷰에서는 방향과 높이가 연출이라는 안내로 바뀐다", async () => {
+  it("3D 뷰에서는 방향과 높이가 연출이라는 안내가, 레이더 뷰에서는 방향이 연출이라는 안내가 보인다", async () => {
     await renderLoaded();
     const notice3d = "거리, 속도, 지름은 NASA 값이고 방향과 높이는 연출입니다.";
-    expect(screen.queryByText(notice3d)).not.toBeInTheDocument();
-    fireEvent.click(modeButton("3D 뷰"));
-    // 상단 안내와 정보 패널 안내가 모두 바뀐다.
+    // 상단 안내와 정보 패널 안내가 모두 3D 기준이다.
     expect(screen.getAllByText(notice3d)).toHaveLength(2);
     expect(screen.queryByText(/방향은 연출입니다/)).not.toBeInTheDocument();
+    fireEvent.click(modeButton("레이더 뷰"));
+    expect(screen.queryByText(notice3d)).not.toBeInTheDocument();
+    expect(screen.getAllByText(/방향은 연출입니다/)).toHaveLength(2);
   });
 });
 
 describe("WebGL을 쓸 수 없는 브라우저", () => {
-  it("3D 뷰 자리에 안내가 보이고, 다른 뷰로 돌아가면 레이더가 다시 보인다", async () => {
+  it("처음 3D 뷰 자리에 안내가 보이고, 레이더 뷰로 돌아가면 레이더가 보인다", async () => {
     await renderLoaded();
-    fireEvent.click(modeButton("3D 뷰"));
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("이 브라우저에서는 3D 뷰를 쓸 수 없습니다");
 
