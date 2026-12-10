@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef } from "react";
 
-import { moonAzimuth } from "@/lib/bodies";
+import { moonAzimuth, moonAzimuthAt } from "@/lib/bodies";
 import type { Asteroid } from "@/lib/neo";
 import {
   azimuthFor,
@@ -365,7 +365,7 @@ export function RadarCanvas({ asteroids, selectedId, onSelect, intercept, reduce
     const visible = placed.filter((p) => !(intercept && p.id === intercept.id && elapsed >= hiddenAfter));
 
     if (tactical) {
-      drawTactical(ctx, view, visible, { now, motion, selectedId, hover: hoverRef.current, w, h });
+      drawTactical(ctx, view, visible, { now, motion, selectedId, hover: hoverRef.current, w, h, clockMs });
       if (intercept) {
         const target = placed.find((p) => p.id === intercept.id);
         if (target) drawIntercept(ctx, view, target, elapsed, reducedMotion);
@@ -425,7 +425,7 @@ export function RadarCanvas({ asteroids, selectedId, onSelect, intercept, reduce
     else sphere(ctx, view.cx, view.cy, earthR, "#5fb4ff", "#08245c");
 
     // 달: 1 LD 링 위를 천천히 도는 연출(실제 달 위치 아님)
-    const moon = projectToDisc(distanceToRadius(1), moonAzimuth(now, motion), view);
+    const moon = projectToDisc(distanceToRadius(1), clockMs === null ? moonAzimuth(now, motion) : moonAzimuthAt(clockMs), view);
     sphere(ctx, moon.x, moon.y, 7 * moon.depth, "#e6e6ea", "#5d5d68");
     ctx.font = "10px ui-sans-serif, system-ui, sans-serif";
     ctx.textAlign = "center";
@@ -639,6 +639,7 @@ type TacticalState = {
   hover: string | null;
   w: number;
   h: number;
+  clockMs: number | null;
 };
 
 /** 전술 레이더 모드의 움직이는 층: 스윕, 지구 와이어프레임, 블립, 라벨, 모서리 표기. */
@@ -646,7 +647,7 @@ function drawTactical(
   ctx: CanvasRenderingContext2D,
   view: DiscView,
   visible: Placed[],
-  { now, motion, selectedId, hover, w, h }: TacticalState,
+  { now, motion, selectedId, hover, w, h, clockMs }: TacticalState,
 ) {
   const { cx, cy, radius } = view;
   const TAU = Math.PI * 2;
@@ -694,7 +695,7 @@ function drawTactical(
   }
 
   // 달: 1 LD 링 위의 고정 각도
-  const moon = projectToDisc(distanceToRadius(1), moonAzimuth(now, motion), view);
+  const moon = projectToDisc(distanceToRadius(1), clockMs === null ? moonAzimuth(now, motion) : moonAzimuthAt(clockMs), view);
   ctx.fillStyle = `rgba(${GREEN},0.55)`;
   ctx.beginPath();
   ctx.arc(moon.x, moon.y, 3, 0, TAU);
