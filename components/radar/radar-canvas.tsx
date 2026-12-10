@@ -32,7 +32,10 @@ type Props = {
 };
 
 const TILT = DISC_TILT;
-const BEAM_MS = 450;
+const CHARGE_MS = 900;
+const HIT_MS = 1300;
+const BEAM_MS = 1900;
+const DEBRIS_MS = 850;
 const SWEEP_MS = 6300;
 const MONO = "ui-monospace, Menlo, monospace";
 const GREEN = "94,234,212";
@@ -778,6 +781,15 @@ function drawTactical(
   ctx.textAlign = "left";
 }
 
+function glow(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, stops: [number, string][]) {
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+  for (const [o, c] of stops) g.addColorStop(o, c);
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+}
+
 function drawIntercept(
   ctx: CanvasRenderingContext2D,
   view: DiscView,
@@ -797,51 +809,234 @@ function drawIntercept(
     return;
   }
 
-  const progress = Math.min(1, elapsed / BEAM_MS);
-  const beamAlpha = elapsed < BEAM_MS ? 1 : Math.max(0, 1 - (elapsed - BEAM_MS) / 250);
-  if (beamAlpha > 0) {
-    const ex = view.cx + (target.x - view.cx) * progress;
-    const ey = view.cy + (target.y - view.cy) * progress;
-    ctx.lineCap = "round";
-    ctx.strokeStyle = `rgba(90,200,255,${0.35 * beamAlpha})`;
-    ctx.lineWidth = 9;
+  const { cx, cy } = view;
+  const dx = target.x - cx;
+  const dy = target.y - cy;
+  const len = Math.hypot(dx, dy) || 1;
+  const ux = dx / len;
+  const uy = dy / len;
+  const nx = -uy;
+  const ny = ux;
+  const since = elapsed - BEAM_MS;
+
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  ctx.lineCap = "round";
+
+  // 1) 지구에서 에너지 충전, 대상에는 조준 링이 조여든다
+  if (elapsed < BEAM_MS) {
+    const charge = Math.min(1, elapsed / CHARGE_MS);
+    const pulse = 1 + (0.1 + 0.25 * charge) * Math.sin(elapsed * (0.02 + 0.04 * charge));
+    const cr = rng(Math.floor(elapsed / 60) + 5);
+    ctx.strokeStyle = `rgba(160,230,255,${0.8 * charge})`;
+    ctx.lineWidth = 1.4;
     ctx.beginPath();
-    ctx.moveTo(view.cx, view.cy);
-    ctx.lineTo(ex, ey);
+    for (let i = 0; i < 14; i++) {
+      const a = cr() * Math.PI * 2;
+      const d = (14 + cr() * 50) * (1.2 - 0.6 * charge);
+      const px = cx + Math.cos(a) * d;
+      const py = cy + Math.sin(a) * d * view.tilt;
+      ctx.moveTo(px, py);
+      ctx.lineTo(cx + Math.cos(a) * d * 0.6, cy + Math.sin(a) * d * 0.6 * view.tilt);
+    }
     ctx.stroke();
-    ctx.strokeStyle = `rgba(255,255,255,${beamAlpha})`;
-    ctx.lineWidth = 2.5;
+    glow(ctx, cx, cy, (8 + 34 * charge * charge) * pulse, [
+      [0, `rgba(255,255,255,${0.9 * charge})`],
+      [0.35, `rgba(120,220,255,${0.6 * charge})`],
+      [1, "rgba(150,90,255,0)"],
+    ]);
+    const lock = 1 - Math.min(1, elapsed / HIT_MS);
+    const lr = target.size + 8 + 34 * lock * lock;
+    ctx.strokeStyle = `rgba(255,90,150,${0.5 + 0.5 * (1 - lock)})`;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(target.x, target.y, lr, 0, Math.PI * 2);
     ctx.stroke();
-    ctx.lineCap = "butt";
+    ctx.beginPath();
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2 + elapsed * 0.012;
+      ctx.moveTo(target.x + Math.cos(a) * (lr - 5), target.y + Math.sin(a) * (lr - 5));
+      ctx.lineTo(target.x + Math.cos(a) * (lr + 6), target.y + Math.sin(a) * (lr + 6));
+    }
+    ctx.stroke();
   }
 
-  const since = elapsed - BEAM_MS;
-  if (since < 0) return;
-  if (since < 220) {
-    const f = 1 - since / 220;
-    const r = target.size * (2 + 4 * (1 - f));
-    const g = ctx.createRadialGradient(target.x, target.y, 0, target.x, target.y, r);
-    g.addColorStop(0, `rgba(255,255,255,${f})`);
-    g.addColorStop(0.4, `rgba(255,200,120,${0.7 * f})`);
-    g.addColorStop(1, "rgba(255,120,60,0)");
-    ctx.fillStyle = g;
+  // 2) 빔: 다층 글로우, 나선 가닥, 선두 불덩이
+  const travel = elapsed - CHARGE_MS;
+  if (travel > 0) {
+    const t = Math.min(1, travel / (HIT_MS - CHARGE_MS));
+    const reach = t * t * (3 - 2 * t);
+    const fade = since < 0 ? 1 : Math.max(0, 1 - since / 380);
+    const ex = cx + dx * reach;
+    const ey = cy + dy * reach;
+    if (fade > 0) {
+      const flicker = 0.85 + 0.15 * Math.sin(elapsed * 0.9);
+      const heat = elapsed < HIT_MS ? 0 : Math.min(1, (elapsed - HIT_MS) / (BEAM_MS - HIT_MS));
+      const grad = ctx.createLinearGradient(cx, cy, ex, ey);
+      grad.addColorStop(0, "rgb(80,170,255)");
+      grad.addColorStop(0.6, "rgb(170,120,255)");
+      grad.addColorStop(1, "rgb(255,230,255)");
+      ctx.strokeStyle = grad;
+      for (const [w, a] of [[26, 0.1], [14, 0.22], [6, 0.6]] as const) {
+        ctx.globalAlpha = a * fade * flicker;
+        ctx.lineWidth = w * (0.6 + 0.4 * fade) * (1 + 0.5 * heat);
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(ex, ey);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = fade;
+      ctx.strokeStyle = "rgb(255,255,255)";
+      ctx.lineWidth = 2.4 * flicker;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(ex, ey);
+      ctx.stroke();
+
+      const L = len * reach;
+      const steps = Math.max(8, Math.floor(L / 5));
+      for (const [phase, color] of [[0, "rgb(255,90,200)"], [Math.PI, "rgb(90,255,230)"]] as const) {
+        ctx.globalAlpha = 0.85 * fade;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        for (let i = 0; i <= steps; i++) {
+          const f = i / steps;
+          const taper = Math.min(1, f * 6) * Math.min(1, (1 - f) * 6 + 0.25);
+          const off = Math.sin(f * L * 0.22 - elapsed * 0.03 + phase) * 8 * taper;
+          const px = cx + ux * L * f + nx * off;
+          const py = cy + uy * L * f + ny * off;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+      }
+
+      const sr = rng(Math.floor(elapsed / 45) + 11);
+      ctx.globalAlpha = fade;
+      ctx.strokeStyle = "rgb(255,245,200)";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      for (let i = 0; i < 9; i++) {
+        const f = sr() * reach;
+        const side = (sr() - 0.5) * 2;
+        const sx = cx + dx * f + nx * side * 10;
+        const sy = cy + dy * f + ny * side * 10;
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(sx + nx * side * (4 + sr() * 9), sy + ny * side * (4 + sr() * 9));
+      }
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+      glow(ctx, ex, ey, 18 + 6 * flicker + 22 * heat, [
+        [0, `rgba(255,255,255,${fade})`],
+        [0.4, `rgba(255,170,240,${0.6 * fade})`],
+        [1, "rgba(140,100,255,0)"],
+      ]);
+    }
+  }
+
+  // 2.5) 빔이 닿은 뒤 소행성이 달아오르다 폭발 직전까지
+  if (elapsed >= HIT_MS && since < 0) {
+    const heat = (elapsed - HIT_MS) / (BEAM_MS - HIT_MS);
+    glow(ctx, target.x, target.y, target.size * (1.6 + 2.2 * heat), [
+      [0, `rgba(255,255,230,${0.5 + 0.5 * heat})`],
+      [0.5, `rgba(255,140,60,${0.55 * heat + 0.2})`],
+      [1, "rgba(255,60,40,0)"],
+    ]);
+    const hr = rng(Math.floor(elapsed / 50) + 29);
+    ctx.strokeStyle = "rgba(255,200,120,0.9)";
+    ctx.lineWidth = 1.2;
     ctx.beginPath();
-    ctx.arc(target.x, target.y, r, 0, Math.PI * 2);
-    ctx.fill();
+    for (let i = 0; i < 4 + Math.floor(8 * heat); i++) {
+      const a = hr() * Math.PI * 2;
+      const r0 = target.size * 0.8;
+      const r1 = r0 + 6 + hr() * 16 * (0.5 + heat);
+      ctx.moveTo(target.x + Math.cos(a) * r0, target.y + Math.sin(a) * r0 * view.tilt);
+      ctx.lineTo(target.x + Math.cos(a) * r1, target.y + Math.sin(a) * r1 * view.tilt);
+    }
+    ctx.stroke();
   }
-  const r = rng(Math.round(azimuthFor(target.id) * 1000));
-  const fade = Math.max(0, 1 - since / 1000);
-  for (let i = 0; i < 16; i++) {
-    const ang = r() * Math.PI * 2;
-    const speed = 30 + r() * 80;
-    const px = target.x + Math.cos(ang) * speed * (since / 1000);
-    const py = target.y + Math.sin(ang) * speed * (since / 1000) * TILT * 1.4;
-    ctx.fillStyle = `rgba(${200 + r() * 55},${130 + r() * 80},${80 + r() * 60},${fade})`;
-    ctx.save();
-    ctx.translate(px, py);
-    ctx.rotate(r() * 6 + since * 0.006);
-    const s = 1.5 + r() * 2.5;
-    ctx.fillRect(-s, -s / 2, s * 2, s);
-    ctx.restore();
+
+  // 3) 충돌: 섬광, 불덩이, 충격파, 방사 스파크, 파편
+  if (since >= 0) {
+    const asteroidSize = target.size;
+    const flash = Math.max(0, 1 - since / 140);
+    if (flash > 0) {
+      glow(ctx, target.x, target.y, asteroidSize * 16, [
+        [0, `rgba(255,255,255,${0.8 * flash})`],
+        [1, "rgba(255,255,255,0)"],
+      ]);
+    }
+    const fireT = Math.min(1, since / 420);
+    if (fireT < 1) {
+      const f = 1 - fireT;
+      glow(ctx, target.x, target.y, asteroidSize * (2.5 + 7 * fireT), [
+        [0, `rgba(255,255,255,${f})`],
+        [0.3, `rgba(255,220,120,${0.85 * f})`],
+        [0.65, `rgba(255,100,60,${0.5 * f})`],
+        [1, "rgba(200,40,160,0)"],
+      ]);
+    }
+
+    for (const [delay, maxR, color] of [[0, 110, "255,240,200"], [90, 150, "120,220,255"]] as const) {
+      const s = (since - delay) / 650;
+      if (s < 0 || s >= 1) continue;
+      const e = 1 - (1 - s) * (1 - s);
+      ctx.strokeStyle = `rgba(${color},${0.9 * (1 - s)})`;
+      ctx.lineWidth = 1 + 5 * (1 - s);
+      ctx.beginPath();
+      ctx.ellipse(target.x, target.y, maxR * e, maxR * e * view.tilt, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    const rays = rng(Math.round(azimuthFor(target.id) * 1000) + 3);
+    const rayT = since / 450;
+    if (rayT < 1) {
+      ctx.strokeStyle = `rgba(255,240,190,${1 - rayT})`;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      for (let i = 0; i < 16; i++) {
+        const a = rays() * Math.PI * 2;
+        const reachR = 30 + rays() * 70;
+        const r0 = reachR * 0.25 * rayT;
+        const r1 = reachR * Math.min(1, rayT * 1.8);
+        ctx.moveTo(target.x + Math.cos(a) * r0, target.y + Math.sin(a) * r0 * view.tilt);
+        ctx.lineTo(target.x + Math.cos(a) * r1, target.y + Math.sin(a) * r1 * view.tilt);
+      }
+      ctx.stroke();
+    }
+
+    const r = rng(Math.round(azimuthFor(target.id) * 1000));
+    const life = Math.max(0, 1 - since / DEBRIS_MS);
+    const sec = since / 1000;
+    for (let i = 0; i < 30; i++) {
+      const ang = r() * Math.PI * 2;
+      const speed = 40 + r() * 130;
+      const hue = r();
+      const size = 1.5 + r() * 3;
+      const spin = r() * 6;
+      const drag = 1 - Math.exp(-sec * 2.2);
+      const dist = speed * drag * 0.45;
+      const px = target.x + Math.cos(ang) * dist;
+      const py = target.y + Math.sin(ang) * dist * view.tilt * 1.4;
+      const tailD = Math.max(0, dist - speed * 0.12);
+      const tx = target.x + Math.cos(ang) * tailD;
+      const ty = target.y + Math.sin(ang) * tailD * view.tilt * 1.4;
+      const [cr, cg, cb] = hue < 0.5 ? [255, 190, 90] : hue < 0.8 ? [255, 110, 170] : [120, 220, 255];
+      ctx.strokeStyle = `rgba(${cr},${cg},${cb},${0.6 * life})`;
+      ctx.lineWidth = size * 0.7;
+      ctx.beginPath();
+      ctx.moveTo(tx, ty);
+      ctx.lineTo(px, py);
+      ctx.stroke();
+      ctx.fillStyle = `rgba(${cr},${cg},${cb},${life})`;
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(spin + since * 0.008);
+      ctx.fillRect(-size, -size / 2, size * 2, size);
+      ctx.restore();
+    }
   }
+
+  ctx.restore();
 }
