@@ -40,3 +40,12 @@ const MOON_START = -0.75;
 export function moonAzimuth(now: number, motion: boolean): number {
   return motion ? MOON_START + (now / MOON_PERIOD_MS) * Math.PI * 2 : MOON_START;
 }
+
+/** 달의 항성월(지구를 한 바퀴 도는 실제 주기, 일). */
+const MOON_SIDEREAL_DAYS = 27.321661;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** 타임랩스 시각(UTC epoch ms)에 맞춘 달의 연출 방위각. 속도는 실제 공전 비율이고 위상은 연출이다. */
+export function moonAzimuthAt(clockMs: number): number {
+  return MOON_START + (clockMs / (MOON_SIDEREAL_DAYS * DAY_MS)) * Math.PI * 2;
+}
