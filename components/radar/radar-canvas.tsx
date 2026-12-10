@@ -2,9 +2,11 @@
 
 import { useCallback, useEffect, useRef } from "react";
 
+import { moonAzimuth } from "@/lib/bodies";
 import type { Asteroid } from "@/lib/neo";
 import {
   azimuthFor,
+  DISC_TILT,
   distanceToRadius,
   hitTest,
   projectToDisc,
@@ -14,6 +16,8 @@ import {
   type DiscView,
   type Hittable,
 } from "@/lib/radar";
+
+import { drawSolarBackdrop } from "./solar-backdrop";
 
 export type Intercept = { id: string; startedAt: number; duration: number };
 export type RadarMode = "space" | "radar";
@@ -27,8 +31,7 @@ type Props = {
   mode: RadarMode;
 };
 
-const TILT = 0.5;
-const MOON_AZIMUTH = -0.75;
+const TILT = DISC_TILT;
 const BEAM_MS = 450;
 const SWEEP_MS = 6300;
 const MONO = "ui-monospace, Menlo, monospace";
@@ -122,13 +125,15 @@ function renderBackground(w: number, h: number, dpr: number, stars: Star[]) {
     ctx.fill();
   }
 
-  // 좌상단 태양 글레어
-  const glare = ctx.createRadialGradient(w * 0.06, h * 0.08, 0, w * 0.06, h * 0.08, w * 0.42);
-  glare.addColorStop(0, "rgba(255,244,210,0.55)");
-  glare.addColorStop(0.15, "rgba(255,220,150,0.22)");
+  // 좌상단 태양 글레어(태양 구체 위치와 같다)
+  const glare = ctx.createRadialGradient(w * 0.07, h * 0.11, 0, w * 0.07, h * 0.11, w * 0.42);
+  glare.addColorStop(0, "rgba(255,244,210,0.4)");
+  glare.addColorStop(0.15, "rgba(255,220,150,0.18)");
   glare.addColorStop(1, "rgba(255,200,120,0)");
   ctx.fillStyle = glare;
   ctx.fillRect(0, 0, w, h);
+
+  drawSolarBackdrop(ctx, w, h);
   return canvas;
 }
 
@@ -408,9 +413,15 @@ export function RadarCanvas({ asteroids, selectedId, onSelect, intercept, reduce
     if (earthRef.current.canvas) ctx.drawImage(earthRef.current.canvas, view.cx - earthR, view.cy - earthR, earthR * 2, earthR * 2);
     else sphere(ctx, view.cx, view.cy, earthR, "#5fb4ff", "#08245c");
 
-    // 달: 1 LD 링 위의 고정 각도
-    const moon = projectToDisc(distanceToRadius(1), MOON_AZIMUTH, view);
+    // 달: 1 LD 링 위를 천천히 도는 연출(실제 달 위치 아님)
+    const moon = projectToDisc(distanceToRadius(1), moonAzimuth(now, motion), view);
     sphere(ctx, moon.x, moon.y, 7 * moon.depth, "#e6e6ea", "#5d5d68");
+    ctx.font = "10px ui-sans-serif, system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    ctx.fillStyle = "rgba(210,220,240,0.75)";
+    ctx.fillText("달", moon.x, moon.y + 7 * moon.depth + 3);
+    ctx.textAlign = "left";
 
     // 궤적
     for (const p of visible) {
@@ -667,7 +678,7 @@ function drawTactical(
   }
 
   // 달: 1 LD 링 위의 고정 각도
-  const moon = projectToDisc(distanceToRadius(1), MOON_AZIMUTH, view);
+  const moon = projectToDisc(distanceToRadius(1), moonAzimuth(now, motion), view);
   ctx.fillStyle = `rgba(${GREEN},0.55)`;
   ctx.beginPath();
   ctx.arc(moon.x, moon.y, 3, 0, TAU);
