@@ -183,10 +183,10 @@ describe("레이저 요격", () => {
     await selectAndFire(/2026 BB/);
 
     expect(screen.getByRole("button", { name: "레이저 요격" })).toBeDisabled();
-    act(() => void vi.advanceTimersByTime(800));
+    act(() => void vi.advanceTimersByTime(1500));
     expect(screen.getByRole("button", { name: /2026 BB/ })).toBeInTheDocument();
 
-    act(() => void vi.advanceTimersByTime(900));
+    act(() => void vi.advanceTimersByTime(1400));
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: /2026 BB/ })).not.toBeInTheDocument(),
     );
@@ -199,7 +199,7 @@ describe("레이저 요격", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     await renderLoaded();
     await selectAndFire(/2026 BB/);
-    act(() => void vi.advanceTimersByTime(1700));
+    act(() => void vi.advanceTimersByTime(3000));
 
     await waitFor(() => expect(screen.getByTestId("tracked-count")).toHaveTextContent("2"));
     expect(screen.getByTestId("hazard-count")).toHaveTextContent("0");
@@ -214,13 +214,13 @@ describe("레이저 요격", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     await renderLoaded();
     await selectAndFire(/2026 BB/);
-    act(() => void vi.advanceTimersByTime(1700));
+    act(() => void vi.advanceTimersByTime(3000));
     await waitFor(() => expect(screen.getByTestId("tracked-count")).toHaveTextContent("2"));
 
     await selectAndFire(/2026 AA/);
     act(() => void vi.advanceTimersByTime(300));
     fireEvent.click(screen.getByRole("button", { name: "초기화" }));
-    act(() => void vi.advanceTimersByTime(1700));
+    act(() => void vi.advanceTimersByTime(3000));
 
     expect(screen.getByTestId("tracked-count")).toHaveTextContent("3");
     expect(screen.getByRole("button", { name: /2026 AA/ })).toBeInTheDocument();

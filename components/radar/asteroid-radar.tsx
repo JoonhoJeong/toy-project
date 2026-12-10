@@ -20,7 +20,7 @@ const MODES: { value: RadarMode; label: string }[] = [
   { value: "radar", label: "레이더 뷰" },
 ];
 
-const FULL_MS = 1500;
+const FULL_MS = 2800;
 const REDUCED_MS = 400;
 
 type LoadError = "rate_limited" | "upstream_error";
