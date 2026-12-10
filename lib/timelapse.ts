@@ -42,16 +42,33 @@ export function dayStartMs(date: string): number {
 }
 
 /** 근접 접근 지점에서 어느 쪽으로 지나갈지(연출). id마다 고정이다. */
-function travelSign(id: string): 1 | -1 {
+export function travelSign(id: string): 1 | -1 {
   return azimuthFor(`${id}:dir`) < Math.PI ? 1 : -1;
 }
 
-function position(asteroid: Asteroid, approachMs: number, atMs: number) {
+/**
+ * 근접 접근점에서 진행 방향으로 지나간 거리(LD, 부호 포함). 접근 전이면 음수 쪽이다.
+ * 접근 시각 정보가 없으면 null.
+ */
+export function travelledLd(asteroid: Asteroid, atMs: number): number | null {
+  const approachMs = asteroid.approachAt ? Date.parse(asteroid.approachAt) : NaN;
+  if (!Number.isFinite(approachMs)) return null;
+  return ((asteroid.velocityKps * ((atMs - approachMs) / 1000)) / LD_KM) * travelSign(asteroid.id);
+}
+
+/** 근접 접근 시각과 비교한 단계. 접근 시각 정보가 없으면 "fixed". */
+export function flybyPhase(asteroid: Asteroid, atMs: number): FlybyPhase {
+  const approachMs = asteroid.approachAt ? Date.parse(asteroid.approachAt) : NaN;
+  if (!Number.isFinite(approachMs)) return "fixed";
+  const dt = atMs - approachMs;
+  return Math.abs(dt) < AT_WINDOW_MS ? "at" : dt < 0 ? "before" : "after";
+}
+
+function position(asteroid: Asteroid, atMs: number) {
   const base = azimuthFor(asteroid.id);
-  const along = (asteroid.velocityKps * ((atMs - approachMs) / 1000)) / LD_KM;
-  const signed = along * travelSign(asteroid.id);
+  const signed = travelledLd(asteroid, atMs) ?? 0;
   return {
-    ld: Math.hypot(asteroid.missLd, along),
+    ld: Math.hypot(asteroid.missLd, signed),
     azimuth: base + Math.atan2(signed, asteroid.missLd),
   };
 }
@@ -78,9 +95,9 @@ export function flybyAt(asteroid: Asteroid, atMs: number): Flyby {
     };
   }
 
-  const now = position(asteroid, approachMs, atMs);
-  const a = position(asteroid, approachMs, atMs - HEADING_SPAN_MS / 2);
-  const b = position(asteroid, approachMs, atMs + HEADING_SPAN_MS / 2);
+  const now = position(asteroid, atMs);
+  const a = position(asteroid, atMs - HEADING_SPAN_MS / 2);
+  const b = position(asteroid, atMs + HEADING_SPAN_MS / 2);
   const [ax, ay] = planar(a.ld, a.azimuth);
   const [bx, by] = planar(b.ld, b.azimuth);
   const len = Math.hypot(bx - ax, by - ay);
@@ -90,12 +107,11 @@ export function flybyAt(asteroid: Asteroid, atMs: number): Flyby {
       ? [(bx - ax) / len, (by - ay) / len]
       : [tangent[0] * sign, tangent[1] * sign];
 
-  const dt = atMs - approachMs;
   return {
     ld: now.ld,
     km: now.ld * LD_KM,
     azimuth: now.azimuth,
-    phase: Math.abs(dt) < AT_WINDOW_MS ? "at" : dt < 0 ? "before" : "after",
+    phase: flybyPhase(asteroid, atMs),
     heading,
   };
 }
