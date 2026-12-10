@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AsteroidRadar } from "@/components/radar/asteroid-radar";
@@ -99,38 +99,36 @@ function advance(ms: number) {
   act(() => void vi.advanceTimersByTime(ms));
 }
 
+/**
+ * 앱은 타임랩스를 켠 채 ×2로 자동 재생한다. 시나리오를 범위 시작, ×1, 일시정지에서
+ * 시작하도록 끄고 다시 켠다. 진짜 requestAnimationFrame 루프를 멈추도록 가짜 시계보다 먼저 부른다.
+ */
+function restartPaused() {
+  fireEvent.click(toggle());
+  fireEvent.click(toggle());
+  fireEvent.change(speed(), { target: { value: "0" } });
+}
+
 describe("타임랩스 켜기와 끄기", () => {
-  it("처음에는 꺼져 있고 재생 컨트롤이 없다", async () => {
+  it("처음에는 켜져 있고 재생 범위 시작부터 ×2로 자동 재생한다", async () => {
     await renderLoaded();
-    expect(toggle()).toHaveAttribute("aria-pressed", "false");
-    expect(screen.queryByTestId("timelapse-clock")).not.toBeInTheDocument();
-    expect(screen.queryByRole("slider", { name: "시각 이동" })).not.toBeInTheDocument();
-  });
-
-  it("켜면 재생 범위 시작(12-07 00:00 UTC) 일시정지 상태로 컨트롤과 근사 안내가 나타난다", async () => {
-    await renderLoaded();
-    fireEvent.click(toggle());
-
     expect(toggle()).toHaveAttribute("aria-pressed", "true");
-    expect(clock()).toHaveTextContent("12-07 00:00 UTC");
-    expect(playButton()).toHaveAccessibleName("재생");
+    expect(playButton()).toHaveAccessibleName("일시정지");
+    expect(speed()).toHaveAttribute("aria-valuetext", "×2");
     expect(scrubber()).toBeInTheDocument();
-    expect(speed()).toBeInTheDocument();
     expect(screen.getAllByText(/직선 근사/).length).toBeGreaterThan(0);
+    await waitFor(() => expect(clockMinutes()).toBeGreaterThan(0));
   });
 
   it("끄면 컨트롤이 사라지고, 다시 켜면 범위 시작에서 일시정지 상태로 시작한다", async () => {
     await renderLoaded();
-    useFakeClock();
     fireEvent.click(toggle());
-    seekTo(600);
-    fireEvent.click(playButton());
-    advance(1000);
-
-    fireEvent.click(toggle());
+    expect(toggle()).toHaveAttribute("aria-pressed", "false");
     expect(screen.queryByTestId("timelapse-clock")).not.toBeInTheDocument();
+    expect(screen.queryByRole("slider", { name: "시각 이동" })).not.toBeInTheDocument();
 
     fireEvent.click(toggle());
+    expect(toggle()).toHaveAttribute("aria-pressed", "true");
     expect(clock()).toHaveTextContent("12-07 00:00 UTC");
     expect(playButton()).toHaveAccessibleName("재생");
   });
@@ -139,8 +137,8 @@ describe("타임랩스 켜기와 끄기", () => {
 describe("재생과 시각 이동", () => {
   it("재생하면 1배속에서 7일을 약 60초에 감는다(10초에 28시간)", async () => {
     await renderLoaded();
+    restartPaused();
     useFakeClock();
-    fireEvent.click(toggle());
     fireEvent.click(playButton());
     expect(playButton()).toHaveAccessibleName("일시정지");
 
@@ -151,8 +149,8 @@ describe("재생과 시각 이동", () => {
 
   it("일시정지하면 시각이 멈추고, 다시 재생하면 이어서 흐른다", async () => {
     await renderLoaded();
+    restartPaused();
     useFakeClock();
-    fireEvent.click(toggle());
     fireEvent.click(playButton());
     advance(5_000);
     fireEvent.click(playButton());
@@ -168,8 +166,8 @@ describe("재생과 시각 이동", () => {
 
   it("속도 슬라이더로 배속을 바꿔도 현재 시각은 그대로이고, 이후 더 빨리 흐른다", async () => {
     await renderLoaded();
+    restartPaused();
     useFakeClock();
-    fireEvent.click(toggle());
     seekTo(60);
     expect(speed()).toHaveAttribute("aria-valuetext", "×1");
 
@@ -185,8 +183,8 @@ describe("재생과 시각 이동", () => {
 
   it("스크러버를 움직이면 그 시각으로 이동하고, 재생 중이면 거기서부터 이어서 재생한다", async () => {
     await renderLoaded();
+    restartPaused();
     useFakeClock();
-    fireEvent.click(toggle());
     fireEvent.click(playButton());
     advance(2_000);
 
@@ -200,11 +198,11 @@ describe("재생과 시각 이동", () => {
 
   it("탭이 숨겨졌다 돌아와 프레임 간격이 크게 벌어져도 시각이 한꺼번에 건너뛰지 않는다", async () => {
     await renderLoaded();
+    restartPaused();
     const frames: FrameRequestCallback[] = [];
     vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => frames.push(cb));
     vi.stubGlobal("cancelAnimationFrame", () => {});
     vi.spyOn(performance, "now").mockReturnValue(1000);
-    fireEvent.click(toggle());
     seekTo(60);
     fireEvent.click(playButton());
 
@@ -219,8 +217,8 @@ describe("재생과 시각 이동", () => {
 
   it("재생 범위의 끝에 닿으면 시작으로 돌아가 반복한다", async () => {
     await renderLoaded();
+    restartPaused();
     useFakeClock();
-    fireEvent.click(toggle());
     seekTo(RANGE_MIN - 10);
     fireEvent.click(playButton());
 
@@ -228,11 +226,12 @@ describe("재생과 시각 이동", () => {
     expect(clockMinutes()).toBeLessThan(10 * 60);
   });
 
-  it("모션 감소 설정이어도 사용자가 재생하면 시각이 흐르고, 자동으로 재생되지는 않는다", async () => {
+  it("모션 감소 설정이면 타임랩스는 켜지되 자동으로 재생되지 않고, 사용자가 재생하면 시각이 흐른다", async () => {
     stubMotion(true);
     await renderLoaded();
     useFakeClock();
-    fireEvent.click(toggle());
+    expect(toggle()).toHaveAttribute("aria-pressed", "true");
+    expect(playButton()).toHaveAccessibleName("재생");
     advance(3_000);
     expect(clock()).toHaveTextContent("12-07 00:00 UTC");
 
@@ -245,7 +244,7 @@ describe("재생과 시각 이동", () => {
 describe("타임랩스와 표시 모드", () => {
   it("레이더 뷰와 3D 뷰를 오가도 시각과 재생 상태가 유지된다", async () => {
     await renderLoaded();
-    fireEvent.click(toggle());
+    restartPaused();
     seekTo(onRefDay(9, 30));
 
     const group = screen.getByRole("group", { name: "표시 모드" });
@@ -263,6 +262,8 @@ describe("타임랩스 중 정보 패널", () => {
   it("선택한 소행성의 현재 거리와 접근 전후를 접근 거리와 함께 보여준다", async () => {
     await renderLoaded();
     fireEvent.click(screen.getByRole("button", { name: /2026 AA/ }));
+    expect(panel()).toHaveTextContent("현재 거리");
+    fireEvent.click(toggle());
     expect(panel()).not.toHaveTextContent("현재 거리");
 
     fireEvent.click(toggle());
@@ -290,7 +291,7 @@ describe("타임랩스 중 정보 패널", () => {
   it("접근 시각 정보가 없는 소행성은 어느 시각에서나 접근 거리에 고정된다", async () => {
     await renderLoaded();
     fireEvent.click(screen.getByRole("button", { name: /2026 CC/ }));
-    fireEvent.click(toggle());
+    restartPaused();
     seekTo(5 * 60);
     expect(panel()).toHaveTextContent("3.00 LD (1,153천 km)");
     expect(panel()).not.toHaveTextContent("접근 전");
@@ -300,7 +301,6 @@ describe("타임랩스 중 정보 패널", () => {
   it("타임랩스를 끄면 현재 거리 표시가 사라진다", async () => {
     await renderLoaded();
     fireEvent.click(screen.getByRole("button", { name: /2026 AA/ }));
-    fireEvent.click(toggle());
     expect(panel()).toHaveTextContent("현재 거리");
     fireEvent.click(toggle());
     expect(panel()).not.toHaveTextContent("현재 거리");
@@ -311,7 +311,7 @@ describe("타임랩스와 요격", () => {
   it("요격한 소행성은 시각을 되감아도 돌아오지 않고, 초기화하면 복원된다", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     await renderLoaded();
-    fireEvent.click(toggle());
+    restartPaused();
     seekTo(6 * 60);
     fireEvent.click(screen.getByRole("button", { name: /2026 BB/ }));
     fireEvent.click(screen.getByRole("button", { name: "레이저 요격" }));
@@ -328,11 +328,9 @@ describe("타임랩스와 요격", () => {
 });
 
 describe("타임랩스 조건", () => {
-  it("재생해도 서버 호출을 늘리지 않는다", async () => {
+  it("자동 재생 중에도 서버 호출을 늘리지 않는다", async () => {
     const fetchMock = await renderLoaded();
     useFakeClock();
-    fireEvent.click(toggle());
-    fireEvent.click(playButton());
     advance(10_000);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
@@ -352,14 +350,14 @@ describe("타임랩스 조건", () => {
 
   it("이전 데이터를 보여주는 상태에서도 타임랩스를 쓸 수 있다", async () => {
     await renderLoaded({ ...FEED, stale: true });
-    fireEvent.click(toggle());
+    restartPaused();
     expect(clock()).toHaveTextContent("12-07 00:00 UTC");
   });
 
   it("좁은 화면에서도 모든 컨트롤이 나타난다", async () => {
     stubMotion(false, true);
     await renderLoaded();
-    fireEvent.click(toggle());
+    restartPaused();
     expect(playButton()).toBeInTheDocument();
     expect(scrubber()).toBeInTheDocument();
     expect(speed()).toBeInTheDocument();
